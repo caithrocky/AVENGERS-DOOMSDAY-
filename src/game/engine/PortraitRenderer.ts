@@ -13,6 +13,7 @@ const cachedPortraits: Partial<Record<FighterId, string>> = {};
 export function captureFighterPortraits(
   renderer: THREE.WebGLRenderer,
   environment: THREE.Texture | null,
+  onUpdate?: (portraits: Partial<Record<FighterId, string>>) => void,
 ): Record<FighterId, string> {
   const missing = FIGHTER_LIST.filter((f) => !cachedPortraits[f.id]);
   if (missing.length === 0) {
@@ -67,6 +68,7 @@ export function captureFighterPortraits(
     srgbLut[i] = Math.min(255, Math.round(srgb * 255));
   }
 
+  void (async () => {
   for (const spec of missing) {
     const rig = new FighterRig(spec, shadowTex);
     rig.contactShadow.visible = false;
@@ -122,12 +124,24 @@ export function captureFighterPortraits(
 
     tempScene.remove(rig.rootGroup);
     rig.dispose();
+    onUpdate?.({ ...cachedPortraits });
+    // Yield to Android WebView between characters so React can process taps and paints.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
   }
 
   renderer.setRenderTarget(prevTarget);
   renderer.setClearColor(prevClearColor, prevClearAlpha);
   shadowTex.dispose();
   rt.dispose();
+  })().catch((error) => {
+    console.error('Background portrait generation failed:', error);
+    try {
+      renderer.setRenderTarget(prevTarget);
+      renderer.setClearColor(prevClearColor, prevClearAlpha);
+      shadowTex.dispose();
+      rt.dispose();
+    } catch { /* renderer may already be disposed */ }
+  });
 
   return cachedPortraits as Record<FighterId, string>;
 }
