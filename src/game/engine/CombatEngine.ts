@@ -69,6 +69,7 @@ export interface CombatEngineCallbacks {
   onHudUpdate: (hud: MatchHUDState) => void;
   onMatchEnd: (summary: MatchResultSummary) => void;
   onCombatPopup?: (popup: CombatPopupEvent) => void;
+  onPortraitsUpdate?: (portraits: Partial<Record<FighterId, string>>) => void;
 }
 
 export class CombatEngine {
@@ -234,7 +235,9 @@ export class CombatEngine {
     sharedTex.floorBumpMap.dispose();
 
     this.vfx = new VFXPool(this.scene, this.glowTex);
-    this.portraits = captureFighterPortraits(this.renderer, this.envRT.texture);
+    this.portraits = captureFighterPortraits(this.renderer, this.envRT.texture, (next) => {
+      this.callbacks.onPortraitsUpdate?.(next);
+    });
 
     if (!this.isSoftwareGl) {
       this.setupPostProcessing(width, height);
