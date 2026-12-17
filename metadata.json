@@ -1,0 +1,6 @@
+{
+  "name": "AVENGERS-DOOMSDAY",
+  "description": "3D superhero fighting game designed for Android touchscreen devices with real-time combat, combos, blocking, dodging, and AI opponents.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
