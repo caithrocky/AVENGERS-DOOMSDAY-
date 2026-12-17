@@ -279,7 +279,7 @@ export default function App() {
       style={{ touchAction: 'none' }}
     >
       {/* Dedicated Isolated WebGL Canvas Container */}
-      <div ref={canvasMountRef} className="fixed inset-0 h-full w-full" />
+      <div ref={canvasMountRef} className="pointer-events-none fixed inset-0 z-0 h-full w-full" aria-hidden="true" />
 
       {screen === 'title' && (
         <TitleScreen
