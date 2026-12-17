@@ -104,6 +104,7 @@ export default function App() {
     const engine = new CombatEngine(mount, sound, {
       onHudUpdate: (nextHud) => setHud(nextHud),
       onMatchEnd: handleMatchEnd,
+      onPortraitsUpdate: (nextPortraits) => setPortraits({ ...nextPortraits }),
       onCombatPopup: (popup) => {
         setPopups((prev) => [...prev.slice(-6), popup]);
         window.setTimeout(() => {
