@@ -1,12 +1,30 @@
 import * as THREE from 'three';
 import { LoopSubdivision } from 'three-subdivide';
-import type { AttackId, CombatState, FighterSpec, WeaponStyle } from '../types';
-import { enhanceHeroRimMaterial } from './PBRBaker';
+import type {
+  AnimeSkinVariant,
+  ArmorProtection,
+  ArmorZone,
+  AttackId,
+  CombatState,
+  FighterSpec,
+  GroundPickupKind,
+  WeaponStyle,
+} from '../types';
+import { resolveAnimeSkinPalette } from '../roster';
+import { attachAnimeOutline, attachSkinnedAnimeOutline } from './AnimeShader';
+import { enhanceHeroRimMaterial, enhanceSubsurfaceSkinMaterial } from './PBRBaker';
 import {
   createShieldTexture,
   getArmorDetailTextures,
   getCharacterSkinTextures,
 } from './ProceduralTextures';
+import {
+  buildUniqueEntranceClip,
+  buildUniqueExitClip,
+  createCharacterAuraRig,
+  type AuraRigController,
+  type IronArmorPiece,
+} from './CharacterAuraChoreography';
 
 function smoothGeo(geo: THREE.BufferGeometry, iterations = 1): THREE.BufferGeometry {
   const out = LoopSubdivision.modify(geo, iterations, {
@@ -74,6 +92,9 @@ type ClipKey =
   | 'block'
   | 'dodge'
   | 'hitstun'
+  | 'stunned'
+  | 'groggy'
+  | 'finisher'
   | 'knockdown'
   | 'victory'
   | AttackId;
@@ -1039,6 +1060,34 @@ function buildBaseClips(): Record<ClipKey, THREE.AnimationClip> {
       { bone: 'head', times: [0, 0.14, 0.35], rotations: [[-0.42, 0, 0], [-0.2, 0, 0], stance.head] },
     ]),
 
+    stunned: makeClip('stunned', 0.72, [
+      { bone: 'pelvis', times: [0, 0.36, 0.72], positions: [[0, 0.94, 0], [0, 0.91, 0], [0, 0.94, 0]], rotations: [[0.08, -0.15, 0.06], [0.08, 0.15, -0.06], [0.08, -0.15, 0.06]] },
+      { bone: 'spine', times: [0, 0.36, 0.72], rotations: [[0.28, -0.12, 0], [0.34, 0.12, 0], [0.28, -0.12, 0]] },
+      { bone: 'leftUpperArm', times: [0, 0.36, 0.72], rotations: [[-0.55, 0.65, 0.12], [-0.65, 0.75, 0.15], [-0.55, 0.65, 0.12]] },
+      { bone: 'rightUpperArm', times: [0, 0.36, 0.72], rotations: [[-0.55, -0.65, -0.12], [-0.65, -0.75, -0.15], [-0.55, -0.65, -0.12]] },
+    ]),
+
+    groggy: makeClip('groggy', 1.15, [
+      { bone: 'pelvis', times: [0, 0.58, 1.15], positions: [[0, 0.58, 0], [0, 0.54, 0], [0, 0.58, 0]], rotations: [[0.22, -0.12, 0.08], [0.25, 0.12, -0.08], [0.22, -0.12, 0.08]] },
+      { bone: 'spine', times: [0, 0.58, 1.15], rotations: [[0.62, -0.14, 0], [0.68, 0.14, 0], [0.62, -0.14, 0]] },
+      { bone: 'head', times: [0, 0.58, 1.15], rotations: [[0.45, -0.2, 0], [0.5, 0.2, 0], [0.45, -0.2, 0]] },
+      { bone: 'leftThigh', times: [0, 1.15], rotations: [[-1.35, 0.15, 0.2], [-1.35, 0.15, 0.2]] },
+      { bone: 'leftShin', times: [0, 1.15], rotations: [[1.65, 0, 0], [1.65, 0, 0]] },
+      { bone: 'rightThigh', times: [0, 1.15], rotations: [[0.18, -0.15, -0.2], [0.18, -0.15, -0.2]] },
+      { bone: 'rightShin', times: [0, 1.15], rotations: [[1.45, 0, 0], [1.45, 0, 0]] },
+      { bone: 'leftUpperArm', times: [0, 1.15], rotations: [[-0.25, 0, 0.35], [-0.25, 0, 0.35]] },
+      { bone: 'rightUpperArm', times: [0, 1.15], rotations: [[-0.25, 0, -0.35], [-0.25, 0, -0.35]] },
+    ]),
+
+    finisher: makeClip('finisher', 1.45, [
+      { bone: 'pelvis', times: [0, 0.32, 0.72, 1.12, 1.45], positions: [[0, 0.9, 0], [0, 1.48, 0], [0, 1.12, 0], [0, 0.96, 0], [0, 1.0, 0]], rotations: [[0, -0.3, 0], [-0.25, 0.45, 0], [0.15, -0.55, 0], [0, 0.2, 0], stance.pelvisRot] },
+      { bone: 'spine', times: [0, 0.32, 0.72, 1.12, 1.45], rotations: [[0.35, -0.45, 0], [-0.45, 0.2, 0], [0.58, 0.75, 0], [0.35, 0, 0], stance.spine] },
+      { bone: 'leftUpperArm', times: [0, 0.32, 0.72, 1.12, 1.45], rotations: [[-2.4, 0.2, 0.5], [-2.9, 0, 0.9], [-1.35, -0.4, 0.12], [-1.45, 0, 0.2], stance.leftUpperArm] },
+      { bone: 'rightUpperArm', times: [0, 0.32, 0.72, 1.12, 1.45], rotations: [[-2.6, -0.2, -0.5], [-3.0, 0, -0.9], [-1.45, 0.4, -0.12], [-1.55, 0, -0.2], stance.rightUpperArm] },
+      { bone: 'rightForearm', times: [0, 0.72, 1.45], rotations: [[-1.3, 0, 0], [-0.06, 0, 0], stance.rightForearm] },
+      { bone: 'leftForearm', times: [0, 0.72, 1.45], rotations: [[-1.3, 0, 0], [-0.06, 0, 0], stance.leftForearm] },
+    ]),
+
     knockdown: makeClip('knockdown', 0.85, [
       { bone: 'pelvis', times: [0, 0.28, 0.65, 0.85], positions: [[0, 0.96, 0], [0, 0.3, 0], [0, 0.22, 0], [0, 0.22, 0]], rotations: [[-0.5, 0, 0], [-1.48, 0, 0], [-1.54, 0, 0], [-1.54, 0, 0]] },
       { bone: 'leftUpperArm', times: [0, 0.3, 0.85], rotations: [[-1.2, 0, 0.8], [-0.4, 0, 1.15], [-0.4, 0, 1.15]] },
@@ -1235,6 +1284,7 @@ const TRAIL_SEGMENTS = 10;
 
 export class FighterRig {
   public readonly spec: FighterSpec;
+  public readonly skin: AnimeSkinVariant;
   public readonly rootGroup: THREE.Group;
   public readonly rigGroup: THREE.Group;
   public readonly bones: BoneMap;
@@ -1266,15 +1316,32 @@ export class FighterRig {
   private flightSpinners: THREE.Object3D[] = [];
   private flightBurners: THREE.Mesh[] = [];
 
+  // Battle Damage, Restraints & Held Ground Weapon Pickups
+  private readonly damageVisuals: THREE.Object3D[] = [];
+  private readonly zoneDamageSeen = new Set<string>();
+  private readonly restraintGroup: THREE.Group;
+  private readonly restraintRings: THREE.Mesh[] = [];
+  private readonly heldPickupGroup: THREE.Group;
+  private activeRestraint: 'web' | 'symbiote' | 'hex' | 'electric' | 'gravity' | null = null;
+  private shieldVisualMesh: THREE.Object3D;
+
   private readonly ribbonMesh: THREE.Mesh;
   private readonly ribbonPositions: Float32Array;
   private readonly ribbonHistory: THREE.Vector3[] = [];
   private ribbonSampled = false;
 
+  private readonly ironArmorPieces: IronArmorPiece[] = [];
+  private readonly auraController: AuraRigController;
+
   private flashTimer = 0;
 
-  constructor(spec: FighterSpec, shadowSprite: THREE.CanvasTexture) {
+  constructor(
+    spec: FighterSpec,
+    shadowSprite: THREE.CanvasTexture,
+    skin: AnimeSkinVariant = 'classic',
+  ) {
     this.spec = spec;
+    this.skin = skin;
     this.rootGroup = new THREE.Group();
     this.rigGroup = new THREE.Group();
     this.rigGroup.scale.setScalar(spec.scale);
@@ -1406,9 +1473,10 @@ export class FighterRig {
     root.updateMatrixWorld(true);
     this.skeleton = new THREE.Skeleton(Object.values(this.bones));
 
-    // 2. High-Craft PBR Materials, Baked Tangent-Space Normal Maps & Hero Rim Separation
+    // 2. Stylized Anime Cel Materials, Crisp Ink Outlines & Selectable Anime Skins
     const detailTex = getArmorDetailTextures();
     const charSkins = getCharacterSkinTextures();
+    const palette = resolveAnimeSkinPalette(spec, skin);
     const isDarkHero =
       spec.id === 'black_panther' ||
       spec.id === 'black_widow' ||
@@ -1441,27 +1509,27 @@ export class FighterRig {
           ? charSkins.doomArmorRough
           : detailTex.armorRoughnessMap;
 
-    const primaryMat = new THREE.MeshPhysicalMaterial({
-      color:
-        spec.id === 'iron_vanguard' ||
-        spec.id === 'thunderclad' ||
-        spec.id === 'doctor_doomsday' ||
-        spec.id === 'spider_man' ||
-        spec.id === 'black_panther' ||
-        spec.id === 'captain_marvel' ||
-        spec.id === 'wolverine' ||
-        spec.id === 'deadpool' ||
-        spec.id === 'thanos' ||
-        spec.id === 'venom' ||
-        spec.id === 'doctor_strange' ||
-        spec.id === 'black_widow' ||
-        spec.id === 'vision' ||
-        spec.id === 'star_lord' ||
-        spec.id === 'loki' ||
-        spec.id === 'magneto' ||
-        spec.id === 'winter_soldier'
-          ? '#ffffff'
-          : spec.palette.primary,
+    const hasCustomPrimaryMap =
+      spec.id === 'iron_vanguard' ||
+      spec.id === 'thunderclad' ||
+      spec.id === 'doctor_doomsday' ||
+      spec.id === 'spider_man' ||
+      spec.id === 'black_panther' ||
+      spec.id === 'captain_marvel' ||
+      spec.id === 'wolverine' ||
+      spec.id === 'deadpool' ||
+      spec.id === 'thanos' ||
+      spec.id === 'venom' ||
+      spec.id === 'doctor_strange' ||
+      spec.id === 'black_widow' ||
+      spec.id === 'vision' ||
+      spec.id === 'star_lord' ||
+      spec.id === 'loki' ||
+      spec.id === 'magneto' ||
+      spec.id === 'winter_soldier';
+
+    const primaryMat = new THREE.MeshStandardMaterial({
+      color: !hasCustomPrimaryMap ? palette.primary : '#ffffff',
       map:
         spec.id === 'iron_vanguard'
           ? charSkins.ironSuitMap
@@ -1498,37 +1566,35 @@ export class FighterRig {
                                         : spec.id === 'winter_soldier'
                                           ? charSkins.buckySuitMap
                                           : null,
-      metalness: spec.palette.metalness,
-      roughness: spec.palette.roughness,
+      metalness: Math.min(0.28, palette.metalness * 0.3),
+      roughness: Math.max(0.42, palette.roughness),
       normalMap: primaryNormalMap,
-      normalScale: new THREE.Vector2(0.88, 0.88),
+      normalScale: new THREE.Vector2(0.76, 0.76),
       roughnessMap: primaryRoughMap,
-      clearcoat: spec.id === 'iron_vanguard' || spec.id === 'venom' ? 0.62 : 0.24,
-      clearcoatRoughness: 0.24,
     });
-    enhanceHeroRimMaterial(primaryMat, spec.palette.emissive, isDarkHero ? 0.28 : 0.16, 2.8);
+    enhanceHeroRimMaterial(primaryMat, palette.emissive, isDarkHero ? 0.36 : 0.28, 2.8, skin);
 
-    const secondaryMat = new THREE.MeshPhysicalMaterial({
-      color: spec.palette.secondary,
-      metalness: Math.min(0.92, spec.palette.metalness + 0.06),
-      roughness: Math.max(0.22, spec.palette.roughness),
+    const secondaryMat = new THREE.MeshStandardMaterial({
+      color: palette.secondary,
+      metalness: Math.min(0.32, palette.metalness * 0.32 + 0.05),
+      roughness: Math.max(0.38, palette.roughness),
       normalMap: detailTex.armorNormalMap,
-      normalScale: new THREE.Vector2(0.68, 0.68),
+      normalScale: new THREE.Vector2(0.62, 0.62),
       roughnessMap: detailTex.armorRoughnessMap,
-      clearcoat: 0.52,
-      clearcoatRoughness: 0.2,
     });
-    enhanceHeroRimMaterial(secondaryMat, '#cbd5e1', 0.15, 3.0);
+    enhanceHeroRimMaterial(secondaryMat, skin === 'awakened' ? '#fde047' : '#cbd5e1', 0.26, 3.0, skin);
 
     const undersuitMat = new THREE.MeshStandardMaterial({
       color:
-        spec.id === 'hulk'
-          ? '#ffffff'
-          : spec.id === 'thunderclad' || spec.id === 'vibra_sentinel'
-            ? '#ffffff'
-            : spec.palette.accent,
-      metalness: spec.id === 'thunderclad' ? 0.62 : spec.id === 'iron_vanguard' ? 0.52 : 0.24,
-      roughness: spec.id === 'thunderclad' ? 0.36 : spec.id === 'iron_vanguard' ? 0.34 : 0.62,
+        skin === 'awakened'
+          ? '#fde047'
+          : skin === 'shadow_ink'
+            ? '#e2e8f0'
+            : spec.id === 'hulk' || spec.id === 'thunderclad' || spec.id === 'vibra_sentinel'
+              ? '#ffffff'
+              : '#94a3b8',
+      metalness: 0.14,
+      roughness: 0.58,
       map:
         spec.id === 'thunderclad'
           ? charSkins.thorChainmailMap
@@ -1545,9 +1611,9 @@ export class FighterRig {
             : spec.id === 'hulk'
               ? charSkins.hulkSkinNormal
               : detailTex.undersuitNormalMap,
-      normalScale: new THREE.Vector2(0.85, 0.85),
+      normalScale: new THREE.Vector2(0.78, 0.78),
     });
-    enhanceHeroRimMaterial(undersuitMat, isDarkHero ? '#94a3b8' : '#64748b', 0.22, 2.8);
+    enhanceHeroRimMaterial(undersuitMat, isDarkHero ? '#94a3b8' : palette.emissive, 0.28, 2.8, skin);
 
     const skinMat = new THREE.MeshStandardMaterial({
       color:
@@ -1560,43 +1626,54 @@ export class FighterRig {
               : '#dca587',
       map: spec.id === 'hulk' ? charSkins.hulkSkinMap : null,
       normalMap: spec.id === 'hulk' ? charSkins.hulkSkinNormal : charSkins.humanSkinNormal,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      metalness: spec.id === 'vision' ? 0.42 : 0.02,
-      roughness: spec.id === 'vision' ? 0.36 : 0.54,
+      normalScale: new THREE.Vector2(0.54, 0.54),
+      metalness: spec.id === 'vision' ? 0.28 : 0.01,
+      roughness: spec.id === 'vision' ? 0.42 : 0.58,
     });
+    if (spec.id !== 'vision') {
+      enhanceSubsurfaceSkinMaterial(
+        skinMat,
+        spec.id === 'hulk' ? '#4d7c0f' : spec.id === 'thanos' ? '#6b21a8' : '#b8422b',
+        spec.id === 'hulk' ? 0.2 : 0.3,
+      );
+    }
     const hairMat = new THREE.MeshStandardMaterial({
       color:
         spec.id === 'thunderclad' || spec.id === 'captain_marvel'
-          ? '#c99b49'
+          ? '#d4a34a'
           : spec.id === 'scarlet_mystic' || spec.id === 'black_widow'
-            ? '#7c2d12'
+            ? '#9a3412'
             : spec.id === 'magneto'
-              ? '#cbd5e1'
+              ? '#e2e8f0'
               : '#18181b',
-      roughness: 0.72,
-      metalness: 0.08,
+      roughness: 0.68,
+      metalness: 0.06,
     });
+    enhanceHeroRimMaterial(hairMat, palette.emissive, 0.16, 3.0);
+
     const leatherMat = new THREE.MeshStandardMaterial({
       color: spec.id === 'doctor_doomsday' ? '#3d2211' : '#532d14',
       normalMap: detailTex.leatherNormalMap,
-      normalScale: new THREE.Vector2(0.82, 0.82),
+      normalScale: new THREE.Vector2(0.75, 0.75),
       roughnessMap: detailTex.leatherRoughnessMap,
       roughness: 0.72,
       metalness: 0.08,
     });
+    enhanceHeroRimMaterial(leatherMat, '#94a3b8', 0.14, 3.0);
+
     const emissiveMat = new THREE.MeshStandardMaterial({
-      color: spec.palette.emissive,
-      emissive: spec.palette.emissive,
-      emissiveIntensity: 0.3,
-      roughness: 0.24,
-      metalness: 0.16,
+      color: palette.emissive,
+      emissive: palette.emissive,
+      emissiveIntensity: 0.42,
+      roughness: 0.22,
+      metalness: 0.12,
     });
     const visorMat = new THREE.MeshStandardMaterial({
-      color: spec.palette.visorColor,
-      emissive: spec.palette.visorColor,
-      emissiveIntensity: 0.24,
+      color: palette.visorColor,
+      emissive: palette.visorColor,
+      emissiveIntensity: 0.38,
       roughness: 0.18,
-      metalness: 0.2,
+      metalness: 0.16,
     });
 
     this.disposables.push(
@@ -1611,13 +1688,14 @@ export class FighterRig {
     );
     this.flashMeshes.push(primaryMat, secondaryMat, undersuitMat);
 
-    // 3. Seamless Weight-Painted Skinned Suit Base
+    // 3. Seamless Weight-Painted Skinned Suit Base + Anime Ink Silhouette Contour
     const skinnedSuit = new THREE.SkinnedMesh(SHARED_SKINNED_BODY_GEO, undersuitMat);
     skinnedSuit.castShadow = true;
     skinnedSuit.receiveShadow = true;
     skinnedSuit.frustumCulled = false;
     skinnedSuit.bind(this.skeleton);
     this.rigGroup.add(skinnedSuit);
+    attachSkinnedAnimeOutline(skinnedSuit, 0.0068, '#06080f');
 
     const addMesh = (
       parent: THREE.Object3D,
@@ -1634,6 +1712,9 @@ export class FighterRig {
       m.castShadow = true;
       m.receiveShadow = true;
       parent.add(m);
+      if (mat !== visorMat && mat !== emissiveMat && !(geo instanceof THREE.CapsuleGeometry)) {
+        attachAnimeOutline(m, 0.0052, '#06080f');
+      }
       this.disposables.push(geo);
       return m;
     };
@@ -1666,36 +1747,59 @@ export class FighterRig {
     // 4. SCULPTED AAA CHARACTER BUILDS
     if (spec.id === 'iron_vanguard') {
       // MARK 85 IRON MAN (Anodized Crimson + Champagne Gold Nanotech Armor)
-      const ironHeadMat = new THREE.MeshPhysicalMaterial({
+      const ironHeadMat = new THREE.MeshStandardMaterial({
+        color: '#ffffff',
         map: charSkins.ironFaceMap,
         normalMap: charSkins.ironFaceNormal,
-        normalScale: new THREE.Vector2(0.85, 0.85),
+        normalScale: new THREE.Vector2(0.75, 0.75),
         roughnessMap: charSkins.ironSuitRough,
-        metalness: 0.9,
-        roughness: 0.24,
-        clearcoat: 0.72,
+        metalness: 0.26,
+        roughness: 0.36,
       });
-      enhanceHeroRimMaterial(ironHeadMat, '#93c5fd', 0.16, 3.0);
+      enhanceHeroRimMaterial(ironHeadMat, palette.emissive, 0.28, 3.0, skin);
       this.disposables.push(ironHeadMat);
       this.flashMeshes.push(ironHeadMat);
 
-      addMesh(chest, chestGeo.clone(), primaryMat, [0, 0.06, 0.01]);
-      // Gold Collarbone Frame + Sculpted Crimson/Titanium Abdominal Segments
-      addMesh(chest, new THREE.CylinderGeometry(0.132, 0.146, 0.048, 20), secondaryMat, [0, 0.21, 0.008], [0, 0, 0], [1.14, 1, 0.86]);
-      addMesh(spine, absGeo.clone(), primaryMat, [0, 0.105, 0.004]);
-      addMesh(chest, new THREE.BoxGeometry(0.022, 0.095, 0.04), undersuitMat, [-0.155, 0.01, 0.095], [0, 0, 0.22]);
-      addMesh(chest, new THREE.BoxGeometry(0.022, 0.095, 0.04), undersuitMat, [0.155, 0.01, 0.095], [0, 0, -0.22]);
-      addMesh(pelvis, new THREE.CylinderGeometry(0.15, 0.154, 0.15, 20), primaryMat, [0, 0.03, 0], [0, 0, 0], [1.14, 1, 0.84]);
-      addMesh(pelvis, new THREE.CylinderGeometry(0.162, 0.16, 0.038, 20), secondaryMat, [0, 0.095, 0], [0, 0, 0], [1.15, 1, 0.85]);
+      const regIron = (
+        mesh: THREE.Mesh,
+        flyOffset: [number, number, number],
+        spinOffset: [number, number, number],
+        startT: number,
+        endT: number,
+      ) => {
+        this.ironArmorPieces.push({
+          mesh,
+          restPos: mesh.position.clone(),
+          restRot: mesh.rotation.clone(),
+          flyOffset: new THREE.Vector3(...flyOffset),
+          spinOffset: new THREE.Euler(...spinOffset),
+          startT,
+          endT,
+        });
+        return mesh;
+      };
 
-      // Sculpted Iron Man Mark 85 Helmet + Subtle Emissive Eye Slits
-      addMesh(head, createSculptedHeadGeo(0.7, 1.0), ironHeadMat);
-      addMesh(head, new THREE.CapsuleGeometry(0.007, 0.026, 4, 8), visorMat, [-0.034, 0.095, 0.106], [0, 0, Math.PI / 2 - 0.18]);
-      addMesh(head, new THREE.CapsuleGeometry(0.007, 0.026, 4, 8), visorMat, [0.034, 0.095, 0.106], [0, 0, Math.PI / 2 + 0.18]);
+      regIron(addMesh(chest, chestGeo.clone(), primaryMat, [0, 0.06, 0.01]), [0, 0.9, -1.2], [0.4, 0, 0], 0.24, 0.56);
+      // Gold Collarbone Frame + Sculpted Crimson/Titanium Abdominal Segments
+      regIron(addMesh(chest, new THREE.CylinderGeometry(0.132, 0.146, 0.048, 20), secondaryMat, [0, 0.21, 0.008], [0, 0, 0], [1.14, 1, 0.86]), [0, 1.1, 0.6], [0, 1.2, 0], 0.28, 0.58);
+      regIron(addMesh(spine, absGeo.clone(), primaryMat, [0, 0.105, 0.004]), [0, -0.4, 1.1], [-0.4, 0, 0], 0.18, 0.48);
+      regIron(addMesh(chest, new THREE.BoxGeometry(0.022, 0.095, 0.04), undersuitMat, [-0.155, 0.01, 0.095], [0, 0, 0.22]), [-0.8, 0.4, 0.4], [0, 0, 0.5], 0.3, 0.6);
+      regIron(addMesh(chest, new THREE.BoxGeometry(0.022, 0.095, 0.04), undersuitMat, [0.155, 0.01, 0.095], [0, 0, -0.22]), [0.8, 0.4, 0.4], [0, 0, -0.5], 0.3, 0.6);
+      regIron(addMesh(pelvis, new THREE.CylinderGeometry(0.15, 0.154, 0.15, 20), primaryMat, [0, 0.03, 0], [0, 0, 0], [1.14, 1, 0.84]), [0, -0.6, -0.9], [0.5, 0, 0], 0.1, 0.42);
+      regIron(addMesh(pelvis, new THREE.CylinderGeometry(0.162, 0.16, 0.038, 20), secondaryMat, [0, 0.095, 0], [0, 0, 0], [1.15, 1, 0.85]), [0, -0.4, 0.9], [0, 1.5, 0], 0.14, 0.46);
+
+      // Inner Tony Stark head + hair visible underneath the helmet before suit-up seals shut
+      addMesh(head, createSculptedHeadGeo(0.7, 0.98), skinMat, [0, 0, 0], [0, 0, 0], [0.91, 0.92, 0.91]);
+      addMesh(head, createHairCapGeo(0.92), hairMat, [0, 0, 0], [-0.1, 0, 0]);
+
+      // Sculpted Iron Man Mark 85 Helmet + Subtle Emissive Eye Slits (flies in last for dramatic reveal!)
+      regIron(addMesh(head, createSculptedHeadGeo(0.7, 1.0), ironHeadMat), [0, 1.15, 0.72], [-0.4, Math.PI, 0], 0.56, 0.88);
+      regIron(addMesh(head, new THREE.CapsuleGeometry(0.007, 0.026, 4, 8), visorMat, [-0.034, 0.095, 0.106], [0, 0, Math.PI / 2 - 0.18]), [0, 1.15, 0.72], [-0.4, Math.PI, 0], 0.56, 0.88);
+      regIron(addMesh(head, new THREE.CapsuleGeometry(0.007, 0.026, 4, 8), visorMat, [0.034, 0.095, 0.106], [0, 0, Math.PI / 2 + 0.18]), [0, 1.15, 0.72], [-0.4, Math.PI, 0], 0.56, 0.88);
 
       // Hexagonal Mark-85 Arc Reactor + Inner Glow Core
-      addMesh(chest, new THREE.CylinderGeometry(0.072, 0.05, 0.04, 6), secondaryMat, [0, 0.1, 0.144], [Math.PI / 2, 0, 0]);
-      addMesh(chest, new THREE.CylinderGeometry(0.046, 0.03, 0.046, 6), emissiveMat, [0, 0.1, 0.151], [Math.PI / 2, 0, 0]);
+      regIron(addMesh(chest, new THREE.CylinderGeometry(0.072, 0.05, 0.04, 6), secondaryMat, [0, 0.1, 0.144], [Math.PI / 2, 0, 0]), [0, 0.35, 1.35], [0, 0, Math.PI], 0.36, 0.68);
+      regIron(addMesh(chest, new THREE.CylinderGeometry(0.046, 0.03, 0.046, 6), emissiveMat, [0, 0.1, 0.151], [Math.PI / 2, 0, 0]), [0, 0.35, 1.35], [0, 0, Math.PI], 0.36, 0.68);
 
       // 4 Articulated Nanotech Dorsal Flight Wings
       const wingShape = new THREE.Shape();
@@ -1713,46 +1817,47 @@ export class FighterRig {
         [-0.07, 0.05, -0.13, 0.55],
         [0.07, 0.05, -0.13, -0.55],
       ] as Array<[number, number, number, number]>) {
-        const w = addMesh(chest, wingGeo.clone(), primaryMat, [wx, wy, wz], [-0.25, wx < 0 ? 0.3 : -0.3, rz]);
+        const w = regIron(addMesh(chest, wingGeo.clone(), primaryMat, [wx, wy, wz], [-0.25, wx < 0 ? 0.3 : -0.3, rz]), [wx * 8, 0.9, -1.3], [0, 0, rz * 2], 0.52, 0.84);
         this.wingFlaps.push(w);
       }
 
       // Crimson shoulder bells with champagne-gold bicep sleeves & articulated elbows
-      addMesh(leftShoulder, pauldronGeo.clone(), primaryMat, [0.02, 0.01, 0], [0, 0, -0.35], [1.14, 0.92, 1.05]);
-      addMesh(rightShoulder, pauldronGeo.clone(), primaryMat, [-0.02, 0.01, 0], [0, 0, 0.35], [1.14, 0.92, 1.05]);
-      addMesh(leftUpperArm, upperArmShellGeo.clone(), secondaryMat, [0, -0.02, 0]);
-      addMesh(rightUpperArm, upperArmShellGeo.clone(), secondaryMat, [0, -0.02, 0]);
-      addMesh(leftForearm, elbowCapGeo.clone(), undersuitMat, [0, 0.01, 0]);
-      addMesh(rightForearm, elbowCapGeo.clone(), undersuitMat, [0, 0.01, 0]);
-      addMesh(leftForearm, forearmGeo.clone(), primaryMat);
-      addMesh(rightForearm, forearmGeo.clone(), primaryMat);
-      addMesh(leftForearm, new THREE.CylinderGeometry(0.05, 0.048, 0.036, 16), secondaryMat, [0, -0.18, 0]);
-      addMesh(rightForearm, new THREE.CylinderGeometry(0.05, 0.048, 0.036, 16), secondaryMat, [0, -0.18, 0]);
+      regIron(addMesh(leftShoulder, pauldronGeo.clone(), primaryMat, [0.02, 0.01, 0], [0, 0, -0.35], [1.14, 0.92, 1.05]), [0.95, 0.85, 0.4], [0, 0, 1.1], 0.42, 0.72);
+      regIron(addMesh(rightShoulder, pauldronGeo.clone(), primaryMat, [-0.02, 0.01, 0], [0, 0, 0.35], [1.14, 0.92, 1.05]), [-0.95, 0.85, 0.4], [0, 0, -1.1], 0.42, 0.72);
+      regIron(addMesh(leftUpperArm, upperArmShellGeo.clone(), secondaryMat, [0, -0.02, 0]), [1.1, 0.4, -0.3], [0.4, 0.9, 0], 0.46, 0.76);
+      regIron(addMesh(rightUpperArm, upperArmShellGeo.clone(), secondaryMat, [0, -0.02, 0]), [-1.1, 0.4, -0.3], [0.4, -0.9, 0], 0.46, 0.76);
+      regIron(addMesh(leftForearm, elbowCapGeo.clone(), undersuitMat, [0, 0.01, 0]), [1.0, 0.2, 0.5], [0, 0, 0], 0.5, 0.78);
+      regIron(addMesh(rightForearm, elbowCapGeo.clone(), undersuitMat, [0, 0.01, 0]), [-1.0, 0.2, 0.5], [0, 0, 0], 0.5, 0.78);
+      regIron(addMesh(leftForearm, forearmGeo.clone(), primaryMat), [1.2, 0.1, 0.7], [0, 1.2, 0.5], 0.52, 0.82);
+      regIron(addMesh(rightForearm, forearmGeo.clone(), primaryMat), [-1.2, 0.1, 0.7], [0, -1.2, -0.5], 0.52, 0.82);
+      regIron(addMesh(leftForearm, new THREE.CylinderGeometry(0.05, 0.048, 0.036, 16), secondaryMat, [0, -0.18, 0]), [1.2, -0.1, 0.7], [0, 0, 0], 0.54, 0.84);
+      regIron(addMesh(rightForearm, new THREE.CylinderGeometry(0.05, 0.048, 0.036, 16), secondaryMat, [0, -0.18, 0]), [-1.2, -0.1, 0.7], [0, 0, 0], 0.54, 0.84);
       addSculptedHandGroup(leftHand, primaryMat, secondaryMat, secondaryMat, 1, this.disposables);
       addSculptedHandGroup(rightHand, primaryMat, secondaryMat, secondaryMat, -1, this.disposables);
 
-      // Crimson Mark-85 thighs & shins with gold kneecaps and hip accent trim (eliminates bright-yellow toy legs!)
-      addMesh(leftThigh, thighShellGeo.clone(), primaryMat, [0, -0.03, 0]);
-      addMesh(rightThigh, thighShellGeo.clone(), primaryMat, [0, -0.03, 0]);
-      addMesh(leftThigh, new THREE.CylinderGeometry(0.095, 0.092, 0.045, 16), secondaryMat, [0, -0.16, 0]);
-      addMesh(rightThigh, new THREE.CylinderGeometry(0.095, 0.092, 0.045, 16), secondaryMat, [0, -0.16, 0]);
-      addMesh(leftShin, shinGeo.clone(), primaryMat);
-      addMesh(rightShin, shinGeo.clone(), primaryMat);
-      addMesh(leftShin, kneeGeo.clone(), secondaryMat, [0, -0.01, 0.062]);
-      addMesh(rightShin, kneeGeo.clone(), secondaryMat, [0, -0.01, 0.062]);
-      addMesh(leftFoot, bootGeo.clone(), primaryMat, [0, -0.03, 0.04]);
-      addMesh(rightFoot, bootGeo.clone(), primaryMat, [0, -0.03, 0.04]);
-      addMesh(leftFoot, new THREE.CylinderGeometry(0.03, 0.04, 0.028, 12), secondaryMat, [0, -0.075, 0.03]);
-      addMesh(rightFoot, new THREE.CylinderGeometry(0.03, 0.04, 0.028, 12), secondaryMat, [0, -0.075, 0.03]);
+      // Crimson Mark-85 thighs & shins with gold kneecaps and hip accent trim
+      regIron(addMesh(leftThigh, thighShellGeo.clone(), primaryMat, [0, -0.03, 0]), [0.85, -0.45, 0.45], [0.4, 0.8, 0], 0.04, 0.34);
+      regIron(addMesh(rightThigh, thighShellGeo.clone(), primaryMat, [0, -0.03, 0]), [-0.85, -0.45, 0.45], [0.4, -0.8, 0], 0.04, 0.34);
+      regIron(addMesh(leftThigh, new THREE.CylinderGeometry(0.095, 0.092, 0.045, 16), secondaryMat, [0, -0.16, 0]), [0.85, -0.45, 0.45], [0, 0, 0], 0.08, 0.36);
+      regIron(addMesh(rightThigh, new THREE.CylinderGeometry(0.095, 0.092, 0.045, 16), secondaryMat, [0, -0.16, 0]), [-0.85, -0.45, 0.45], [0, 0, 0], 0.08, 0.36);
+      regIron(addMesh(leftShin, shinGeo.clone(), primaryMat), [0.95, -0.6, -0.5], [-0.4, 0, 0.3], 0.0, 0.3);
+      regIron(addMesh(rightShin, shinGeo.clone(), primaryMat), [-0.95, -0.6, -0.5], [-0.4, 0, -0.3], 0.0, 0.3);
+      regIron(addMesh(leftShin, kneeGeo.clone(), secondaryMat, [0, -0.01, 0.062]), [0.95, -0.5, 0.6], [0, 0, 0], 0.06, 0.35);
+      regIron(addMesh(rightShin, kneeGeo.clone(), secondaryMat, [0, -0.01, 0.062]), [-0.95, -0.5, 0.6], [0, 0, 0], 0.06, 0.35);
+      regIron(addMesh(leftFoot, bootGeo.clone(), primaryMat, [0, -0.03, 0.04]), [0.75, -0.75, 0.4], [0, 0, 0], 0.0, 0.26);
+      regIron(addMesh(rightFoot, bootGeo.clone(), primaryMat, [0, -0.03, 0.04]), [-0.75, -0.75, 0.4], [0, 0, 0], 0.0, 0.26);
+      regIron(addMesh(leftFoot, new THREE.CylinderGeometry(0.03, 0.04, 0.028, 12), secondaryMat, [0, -0.075, 0.03]), [0.75, -0.75, 0.4], [0, 0, 0], 0.0, 0.28);
+      regIron(addMesh(rightFoot, new THREE.CylinderGeometry(0.03, 0.04, 0.028, 12), secondaryMat, [0, -0.075, 0.03]), [-0.75, -0.75, 0.4], [0, 0, 0], 0.0, 0.28);
     } else if (spec.id === 'thunderclad') {
       // THOR (Infinity War / Endgame)
       const thorHeadMat = new THREE.MeshStandardMaterial({
         map: charSkins.thorFaceMap,
         normalMap: charSkins.thorFaceNormal,
-        normalScale: new THREE.Vector2(0.7, 0.7),
-        roughness: 0.52,
-        metalness: 0.04,
+        normalScale: new THREE.Vector2(0.76, 0.76),
+        roughness: 0.54,
+        metalness: 0.02,
       });
+      enhanceSubsurfaceSkinMaterial(thorHeadMat, '#b8422b', 0.24);
       this.disposables.push(thorHeadMat);
       this.flashMeshes.push(thorHeadMat);
 
@@ -1805,14 +1910,15 @@ export class FighterRig {
       addMesh(rightFoot, bootGeo.clone(), primaryMat, [0, -0.03, 0.04]);
     } else if (spec.id === 'vibra_sentinel') {
       // CAPTAIN AMERICA (Endgame)
-      const scaleChestMat = new THREE.MeshPhysicalMaterial({
+      const scaleChestMat = new THREE.MeshStandardMaterial({
+        color: skin === 'awakened' ? '#fde047' : skin === 'shadow_ink' ? '#991b1b' : '#ffffff',
         map: charSkins.capScaleMap,
         normalMap: charSkins.capScaleNormal,
-        normalScale: new THREE.Vector2(0.95, 0.95),
-        metalness: 0.44,
-        roughness: 0.38,
+        normalScale: new THREE.Vector2(0.82, 0.82),
+        metalness: 0.38,
+        roughness: 0.42,
       });
-      enhanceHeroRimMaterial(scaleChestMat, '#60a5fa', 0.16, 3.0);
+      enhanceHeroRimMaterial(scaleChestMat, palette.emissive, 0.24, 3.0);
       const absStripeMat = new THREE.MeshStandardMaterial({
         map: charSkins.capAbdomenMap,
         normalMap: detailTex.leatherNormalMap,
@@ -1824,9 +1930,10 @@ export class FighterRig {
         map: charSkins.capFaceMap,
         normalMap: charSkins.capFaceNormal,
         normalScale: new THREE.Vector2(0.75, 0.75),
-        roughness: 0.48,
-        metalness: 0.06,
+        roughness: 0.52,
+        metalness: 0.04,
       });
+      enhanceSubsurfaceSkinMaterial(capHeadMat, '#b8422b', 0.18);
       const capRedMat = new THREE.MeshStandardMaterial({
         color: '#881313',
         normalMap: detailTex.leatherNormalMap,
@@ -1894,9 +2001,10 @@ export class FighterRig {
         map: charSkins.wandaFaceMap,
         normalMap: charSkins.wandaFaceNormal,
         normalScale: new THREE.Vector2(0.65, 0.65),
-        roughness: 0.48,
-        metalness: 0.02,
+        roughness: 0.5,
+        metalness: 0.01,
       });
+      enhanceSubsurfaceSkinMaterial(wandaHeadMat, '#b8422b', 0.26);
       const darkFingerMat = new THREE.MeshStandardMaterial({
         color: '#20242f',
         roughness: 0.58,
@@ -1956,33 +2064,35 @@ export class FighterRig {
       this.handGlowProps.push(lRing, rRing);
     } else if (spec.id === 'doctor_doomsday') {
       // DOCTOR DOOM (Reference Artwork: Forged Steel Mask, Draped Emerald Cowl Shawl, Gunmetal Cuirass, 8-Point Star Buckle & Split Emerald Tabard)
-      const doomMaskMat = new THREE.MeshPhysicalMaterial({
+      const doomMaskMat = new THREE.MeshStandardMaterial({
+        color: skin === 'awakened' ? '#fde047' : skin === 'shadow_ink' ? '#cbd5e1' : '#ffffff',
         map: charSkins.doomMaskMap,
         normalMap: charSkins.doomMaskNormal,
-        normalScale: new THREE.Vector2(0.95, 0.95),
+        normalScale: new THREE.Vector2(0.82, 0.82),
         roughnessMap: charSkins.doomArmorRough,
-        metalness: 0.92,
-        roughness: 0.24,
-        clearcoat: 0.62,
-      });
-      enhanceHeroRimMaterial(doomMaskMat, '#86efac', 0.22, 2.8);
-
-      const doomGreenMat = new THREE.MeshStandardMaterial({
-        map: charSkins.doomCloakMap,
-        normalMap: charSkins.doomCloakNormal,
-        normalScale: new THREE.Vector2(0.92, 0.92),
-        roughness: 0.78,
-        metalness: 0.06,
-      });
-      enhanceHeroRimMaterial(doomGreenMat, '#4ade80', 0.16, 3.2);
-
-      const goldClaspMat = new THREE.MeshPhysicalMaterial({
-        color: '#a88228',
-        normalMap: detailTex.armorNormalMap,
-        normalScale: new THREE.Vector2(0.6, 0.6),
-        metalness: 0.9,
+        metalness: 0.68,
         roughness: 0.28,
       });
+      enhanceHeroRimMaterial(doomMaskMat, palette.emissive, 0.28, 2.8);
+
+      const doomGreenMat = new THREE.MeshStandardMaterial({
+        color: skin === 'awakened' ? '#fbbf24' : skin === 'shadow_ink' ? '#991b1b' : '#ffffff',
+        map: charSkins.doomCloakMap,
+        normalMap: charSkins.doomCloakNormal,
+        normalScale: new THREE.Vector2(0.8, 0.8),
+        roughness: 0.72,
+        metalness: 0.06,
+      });
+      enhanceHeroRimMaterial(doomGreenMat, palette.emissive, 0.22, 3.2);
+
+      const goldClaspMat = new THREE.MeshStandardMaterial({
+        color: '#c99b34',
+        normalMap: detailTex.armorNormalMap,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        metalness: 0.72,
+        roughness: 0.3,
+      });
+      enhanceHeroRimMaterial(goldClaspMat, '#fef08a', 0.22, 3.0);
       this.disposables.push(doomMaskMat, doomGreenMat, goldClaspMat);
       this.flashMeshes.push(doomMaskMat, doomGreenMat);
 
@@ -2112,14 +2222,15 @@ export class FighterRig {
         roughness: 0.44,
         metalness: 0.25,
       });
-      const goldGauntletMat = new THREE.MeshPhysicalMaterial({
-        color: '#b88c28',
+      const goldGauntletMat = new THREE.MeshStandardMaterial({
+        color: '#c99b34',
         normalMap: detailTex.armorNormalMap,
-        normalScale: new THREE.Vector2(0.72, 0.72),
+        normalScale: new THREE.Vector2(0.65, 0.65),
         roughnessMap: detailTex.armorRoughnessMap,
-        metalness: 0.92,
-        roughness: 0.22,
+        metalness: 0.72,
+        roughness: 0.28,
       });
+      enhanceHeroRimMaterial(goldGauntletMat, '#fef08a', 0.24, 3.0);
       this.disposables.push(thanosHeadMat, goldGauntletMat);
       this.flashMeshes.push(thanosHeadMat, goldGauntletMat);
 
@@ -2178,11 +2289,23 @@ export class FighterRig {
             : spec.id === 'black_panther'
               ? charSkins.pantherSuitNormal
               : charSkins.humanSkinNormal,
-        normalScale: new THREE.Vector2(0.7, 0.7),
-        roughness: spec.id === 'star_lord' || spec.id === 'vision' ? 0.34 : 0.48,
-        metalness: spec.id === 'star_lord' ? 0.72 : spec.id === 'vision' ? 0.42 : 0.08,
+        normalScale: new THREE.Vector2(0.74, 0.74),
+        roughness: spec.id === 'star_lord' || spec.id === 'vision' ? 0.34 : 0.52,
+        metalness: spec.id === 'star_lord' ? 0.72 : spec.id === 'vision' ? 0.38 : 0.04,
       });
-      enhanceHeroRimMaterial(customHeadMat, isDarkHero ? '#94a3b8' : spec.palette.emissive, isDarkHero ? 0.28 : 0.14, 2.8);
+      const hasExposedFaceSkin =
+        spec.id === 'doctor_strange' ||
+        spec.id === 'captain_marvel' ||
+        spec.id === 'black_widow' ||
+        spec.id === 'wolverine' ||
+        spec.id === 'loki' ||
+        spec.id === 'magneto' ||
+        spec.id === 'winter_soldier';
+      if (hasExposedFaceSkin) {
+        enhanceSubsurfaceSkinMaterial(customHeadMat, '#b8422b', 0.28);
+      } else {
+        enhanceHeroRimMaterial(customHeadMat, isDarkHero ? '#94a3b8' : palette.emissive, isDarkHero ? 0.3 : 0.22, 2.8);
+      }
       this.disposables.push(customHeadMat);
       this.flashMeshes.push(customHeadMat);
 
@@ -2267,13 +2390,15 @@ export class FighterRig {
         addMesh(chest, new THREE.CylinderGeometry(0.014, 0.014, 0.72, 8), scabbardMat, [0, 0.14, -0.15], [0, 0, 0.58]);
         addMesh(chest, new THREE.CylinderGeometry(0.014, 0.014, 0.72, 8), scabbardMat, [0, 0.14, -0.16], [0, 0, -0.58]);
       } else if (spec.id === 'loki') {
-        const goldHornMat = new THREE.MeshPhysicalMaterial({ color: '#b88c28', metalness: 0.9, roughness: 0.22 });
+        const goldHornMat = new THREE.MeshStandardMaterial({ color: '#d4a334', metalness: 0.68, roughness: 0.26 });
+        enhanceHeroRimMaterial(goldHornMat, '#fef08a', 0.22, 3.0);
         this.disposables.push(goldHornMat);
         addMesh(head, createHairCapGeo(1.0), hairMat, [0, 0, 0], [-0.14, 0, 0]);
         addMesh(head, createHairLockGeo([[-0.072, 0.175, 0.05], [-0.115, 0.32, 0.08], [-0.075, 0.42, -0.04]], 0.015), goldHornMat);
         addMesh(head, createHairLockGeo([[0.072, 0.175, 0.05], [0.115, 0.32, 0.08], [0.075, 0.42, -0.04]], 0.015), goldHornMat);
       } else if (spec.id === 'magneto') {
-        const magHornMat = new THREE.MeshPhysicalMaterial({ color: '#8f1d1d', metalness: 0.78, roughness: 0.26 });
+        const magHornMat = new THREE.MeshStandardMaterial({ color: '#991b1b', metalness: 0.62, roughness: 0.28 });
+        enhanceHeroRimMaterial(magHornMat, palette.emissive, 0.24, 3.0);
         this.disposables.push(magHornMat);
         addMesh(head, new THREE.TorusGeometry(0.11, 0.016, 8, 20, Math.PI * 1.15), magHornMat, [0, 0.13, 0.015], [0.3, 0, -0.22]);
       } else if (spec.id === 'winter_soldier') {
@@ -2313,17 +2438,22 @@ export class FighterRig {
     }
 
     // 5. Skinned 3-Bone Flowing Cloak / Coat
-    if (spec.palette.capeColor) {
+    if (palette.capeColor) {
       const capeMat = new THREE.MeshStandardMaterial({
-        color: spec.id === 'doctor_doomsday' ? '#ffffff' : spec.palette.capeColor,
+        color:
+          spec.id === 'doctor_doomsday'
+            ? skin === 'classic'
+              ? '#ffffff'
+              : palette.capeColor
+            : palette.capeColor,
         map: spec.id === 'doctor_doomsday' ? charSkins.doomCloakMap : null,
         normalMap: spec.id === 'doctor_doomsday' ? charSkins.doomCloakNormal : detailTex.clothNormalMap,
-        normalScale: new THREE.Vector2(0.85, 0.85),
-        roughness: 0.78,
-        metalness: 0.08,
+        normalScale: new THREE.Vector2(0.75, 0.75),
+        roughness: 0.72,
+        metalness: 0.06,
         side: THREE.DoubleSide,
       });
-      enhanceHeroRimMaterial(capeMat, spec.palette.emissive, 0.16, 3.2);
+      enhanceHeroRimMaterial(capeMat, palette.emissive, 0.24, 3.2);
       this.disposables.push(capeMat);
 
       const capeRoot = new THREE.Bone();
@@ -2362,9 +2492,9 @@ export class FighterRig {
         const grootWoodMat = new THREE.MeshStandardMaterial({
           color: '#5c3a21',
           normalMap: detailTex.leatherNormalMap,
-          normalScale: new THREE.Vector2(0.9, 0.9),
+          normalScale: new THREE.Vector2(0.85, 0.85),
           roughnessMap: detailTex.leatherRoughnessMap,
-          roughness: 0.88,
+          roughness: 0.82,
           metalness: 0.04,
         });
         this.disposables.push(grootWoodMat);
@@ -2386,12 +2516,12 @@ export class FighterRig {
       }
     } else if (spec.weapon === 'shield') {
       const shieldTex = createShieldTexture();
-      const shieldMat = new THREE.MeshPhysicalMaterial({
+      const shieldMat = new THREE.MeshStandardMaterial({
         map: shieldTex,
-        metalness: 0.9,
-        roughness: 0.16,
-        clearcoat: 0.95,
+        metalness: 0.65,
+        roughness: 0.24,
       });
+      enhanceHeroRimMaterial(shieldMat, palette.emissive, 0.24, 3.0);
       this.disposables.push(shieldMat);
       this.armShieldMesh = addMesh(
         leftForearm,
@@ -2475,20 +2605,48 @@ export class FighterRig {
     this.rootGroup.add(this.contactShadow);
     this.disposables.push(shadowGeo, shadowMat);
 
-    // 9. Energy Block Shield Dome
-    const domeGeo = new THREE.SphereGeometry(1.04, 18, 14);
+    // 9. Character-Specific Block Shield Visual (Mystic Mandalas, Vibranium Barriers, Tech Shields)
+    const domeGeo =
+      spec.powerArchetype === 'mystic'
+        ? new THREE.TorusGeometry(0.68, 0.036, 8, 28)
+        : new THREE.SphereGeometry(1.02, 18, 14);
+    const shieldColor =
+      spec.id === 'doctor_strange'
+        ? '#f59e0b'
+        : spec.id === 'scarlet_mystic'
+          ? '#fb7185'
+          : spec.id === 'doctor_doomsday'
+            ? '#22c55e'
+            : spec.id === 'magneto'
+              ? '#c084fc'
+              : spec.palette.emissive;
     const domeMat = new THREE.MeshBasicMaterial({
-      color: spec.palette.emissive,
+      color: shieldColor,
       transparent: true,
-      opacity: 0.24,
-      wireframe: true,
+      opacity: spec.powerArchetype === 'mystic' ? 0.65 : 0.24,
+      wireframe: spec.powerArchetype !== 'mystic',
       depthWrite: false,
     });
     this.blockDome = new THREE.Mesh(domeGeo, domeMat);
-    this.blockDome.position.y = 1.1;
+    this.blockDome.position.set(0, 1.15, spec.powerArchetype === 'mystic' ? 0.45 : 0);
     this.blockDome.visible = false;
     this.rootGroup.add(this.blockDome);
     this.disposables.push(domeGeo, domeMat);
+    this.shieldVisualMesh = this.blockDome;
+
+    if (spec.powerArchetype === 'mystic') {
+      const innerMandalaGeo = new THREE.RingGeometry(0.32, 0.42, 6);
+      const innerMat = new THREE.MeshBasicMaterial({
+        color: shieldColor,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const innerMandala = new THREE.Mesh(innerMandalaGeo, innerMat);
+      this.blockDome.add(innerMandala);
+      this.disposables.push(innerMandalaGeo, innerMat);
+    }
 
     // 9B. Hero-Specific Flight Thruster / Aura VFX Group
     this.flightFxGroup = new THREE.Group();
@@ -2549,13 +2707,56 @@ export class FighterRig {
       this.flightSpinners.push(r1, r2);
     }
 
-    // 10. Weapon-Style AnimationMixer & Clip Actions
-    const clipSet = STYLE_CLIPS[spec.weapon];
+    // 9C. Tactical Restraint Group (Spider-Man Web Snare, Symbiote Bind, Strange Portal Lock, Gravity Cage)
+    this.restraintGroup = new THREE.Group();
+    this.restraintGroup.visible = false;
+    chest.add(this.restraintGroup);
+    const bandGeo = new THREE.TorusGeometry(0.31, 0.016, 6, 20);
+    this.disposables.push(bandGeo);
+    for (let b = 0; b < 5; b++) {
+      const bMat = new THREE.MeshBasicMaterial({ color: '#f8fafc', transparent: true, opacity: 0.9 });
+      const ring = new THREE.Mesh(bandGeo, bMat);
+      ring.position.set(0, -0.08 + b * 0.075, 0);
+      ring.rotation.set(Math.PI / 2 + (b % 2 === 0 ? 0.38 : -0.38), (b - 2) * 0.22, 0);
+      this.restraintGroup.add(ring);
+      this.restraintRings.push(ring);
+      this.disposables.push(bMat);
+    }
+
+    // 9D. Held Ground Pickup Group (attached to rightHand when player/AI grabs arena debris)
+    this.heldPickupGroup = new THREE.Group();
+    this.heldPickupGroup.visible = false;
+    this.heldPickupGroup.position.set(0, -0.07, 0.14);
+    rightHand.add(this.heldPickupGroup);
+
+    // 9E. Character-Exclusive 3D Entrance & Exit Aura Props
+    this.auraController = createCharacterAuraRig(
+      spec,
+      this.bones,
+      this.rootGroup,
+      this.disposables,
+      this.ironArmorPieces,
+      this.armShieldMesh,
+    );
+
+    // 10. Weapon-Style AnimationMixer & Character-Unique Entrance/Exit Clips
+    const clipSet = {
+      ...STYLE_CLIPS[spec.weapon],
+      entrance: buildUniqueEntranceClip(spec.id),
+      victory: buildUniqueExitClip(spec.id),
+    };
     this.mixer = new THREE.AnimationMixer(this.rigGroup);
     this.actions = {} as Record<ClipKey, THREE.AnimationAction>;
     (Object.keys(clipSet) as ClipKey[]).forEach((key) => {
       const action = this.mixer.clipAction(clipSet[key]);
-      if (key === 'idle' || key === 'move' || key === 'fly' || key === 'block' || key === 'victory') {
+      if (
+        key === 'idle' ||
+        key === 'move' ||
+        key === 'fly' ||
+        key === 'block' ||
+        key === 'stunned' ||
+        key === 'groggy'
+      ) {
         action.loop = THREE.LoopRepeat;
       } else {
         action.loop = THREE.LoopOnce;
@@ -2564,6 +2765,132 @@ export class FighterRig {
       this.actions[key] = action;
     });
     this.actions.idle.play();
+  }
+
+  public setEntranceProgress(t: number, timeSec: number): void {
+    this.auraController.setEntranceProgress(t, timeSec);
+  }
+
+  public setExitProgress(t: number, timeSec: number): void {
+    this.auraController.setExitProgress(t, timeSec);
+  }
+
+  public clearAuraProps(): void {
+    this.auraController.clearAuraProps();
+  }
+
+  /**
+   * Renders persistent battle damage onto a hit body zone:
+   * - Metal armor: dark fracture shards; once broken (severity 2), crimson blood drips & stains the wound.
+   * - Tactical suit: torn/ripped fabric gashes; once ripped (severity 2), bleeding wound streaks appear.
+   * - Unarmored flesh ('none'): immediate bleeding lacerations & dripping blood streaks stay on the hit bone.
+   */
+  public applyZoneDamage(zone: ArmorZone, protection: ArmorProtection, severity: 1 | 2): void {
+    const key = `${zone}-${severity}`;
+    if (this.zoneDamageSeen.has(key)) return;
+    this.zoneDamageSeen.add(key);
+
+    const bone =
+      zone === 'head' ? this.bones.head : zone === 'chest' ? this.bones.chest : this.bones.pelvis;
+    const zOffset = zone === 'head' ? 0.108 : zone === 'chest' ? 0.156 : 0.144;
+    const yBase = zone === 'head' ? 0.08 : zone === 'chest' ? 0.08 : 0.02;
+
+    if (protection !== 'none' && severity === 1) {
+      // Torn suit gash or cracked metal fracture plate
+      const breakGeo = new THREE.BoxGeometry(0.11, 0.032, 0.022);
+      const breakMat = new THREE.MeshStandardMaterial({
+        color: protection === 'metal_armor' ? '#1e293b' : '#0f172a',
+        metalness: protection === 'metal_armor' ? 0.85 : 0.1,
+        roughness: protection === 'metal_armor' ? 0.3 : 0.85,
+      });
+      const gash = new THREE.Mesh(breakGeo, breakMat);
+      gash.position.set(zone === 'chest' ? 0.05 : -0.02, yBase, zOffset);
+      gash.rotation.z = 0.42;
+      bone.add(gash);
+      this.damageVisuals.push(gash);
+      this.disposables.push(breakGeo, breakMat);
+      return;
+    }
+
+    // Bleeding wound + dripping crimson blood streaks stuck to hit bone
+    const bloodMat = new THREE.MeshStandardMaterial({
+      color: '#7f1d1d',
+      emissive: '#3b0505',
+      emissiveIntensity: 0.25,
+      roughness: 0.18,
+      metalness: 0.12,
+    });
+    const woundGeo = new THREE.CapsuleGeometry(0.018, 0.075, 4, 6);
+    const wound = new THREE.Mesh(woundGeo, bloodMat);
+    wound.position.set(zone === 'head' ? 0.035 : -0.04, yBase, zOffset);
+    wound.rotation.z = -0.35;
+    bone.add(wound);
+    this.damageVisuals.push(wound);
+
+    const dripGeo = new THREE.CapsuleGeometry(0.008, 0.095, 4, 6);
+    const drip = new THREE.Mesh(dripGeo, bloodMat);
+    drip.position.set(zone === 'head' ? 0.042 : -0.045, yBase - 0.065, zOffset - 0.004);
+    bone.add(drip);
+    this.damageVisuals.push(drip);
+    this.disposables.push(woundGeo, dripGeo, bloodMat);
+  }
+
+  public resetBattleDamage(): void {
+    this.zoneDamageSeen.clear();
+    for (const m of this.damageVisuals) {
+      m.parent?.remove(m);
+    }
+    this.damageVisuals.length = 0;
+  }
+
+  public setRestraintVisual(kind: 'web' | 'symbiote' | 'hex' | 'electric' | 'gravity' | null): void {
+    this.activeRestraint = kind;
+    this.restraintGroup.visible = kind !== null;
+    if (!kind) return;
+    const col =
+      kind === 'web'
+        ? '#f8fafc'
+        : kind === 'symbiote'
+          ? '#1e1b4b'
+          : kind === 'hex'
+            ? '#f43f5e'
+            : kind === 'electric'
+              ? '#38bdf8'
+              : '#a855f7';
+    for (const r of this.restraintRings) {
+      (r.material as THREE.MeshBasicMaterial).color.set(col);
+    }
+  }
+
+  public setHeldPickup(kind: GroundPickupKind | null): void {
+    while (this.heldPickupGroup.children.length > 0) {
+      const child = this.heldPickupGroup.children[0];
+      this.heldPickupGroup.remove(child);
+    }
+    if (!kind) {
+      this.heldPickupGroup.visible = false;
+      return;
+    }
+    this.heldPickupGroup.visible = true;
+    let geo: THREE.BufferGeometry;
+    let mat: THREE.Material;
+    if (kind === 'steel_beam') {
+      geo = new THREE.BoxGeometry(0.95, 0.14, 0.16);
+      mat = new THREE.MeshStandardMaterial({ color: '#64748b', metalness: 0.7, roughness: 0.32 });
+    } else if (kind === 'crystal_shard') {
+      geo = new THREE.OctahedronGeometry(0.28, 0);
+      mat = new THREE.MeshStandardMaterial({ color: '#38bdf8', metalness: 0.25, roughness: 0.22, emissive: '#0284c7', emissiveIntensity: 0.38 });
+    } else if (kind === 'metal_crate') {
+      geo = new THREE.BoxGeometry(0.46, 0.38, 0.44);
+      mat = new THREE.MeshStandardMaterial({ color: '#475569', metalness: 0.65, roughness: 0.4 });
+    } else {
+      geo = new THREE.DodecahedronGeometry(0.28, 0);
+      mat = new THREE.MeshStandardMaterial({ color: '#57534e', roughness: 0.85, metalness: 0.1 });
+    }
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    this.heldPickupGroup.add(mesh);
+    this.disposables.push(geo, mat);
   }
 
   public setShieldTemporarilyThrown(duration: number): void {
@@ -2586,6 +2913,9 @@ export class FighterRig {
     else if (state === 'jump') desired = 'jump';
     else if (state === 'block' || state === 'blockstun') desired = 'block';
     else if (state === 'dodge' || state === 'tag_in' || state === 'tag_out') desired = 'dodge';
+    else if (state === 'stunned') desired = 'stunned';
+    else if (state === 'groggy') desired = 'groggy';
+    else if (state === 'finisher') desired = 'finisher';
     else if (state === 'hitstun' || state === 'guard_break') desired = 'hitstun';
     else if (state === 'knockdown' || state === 'ko') desired = 'knockdown';
     else if (state === 'victory') desired = 'victory';
@@ -2759,7 +3089,19 @@ export class FighterRig {
 
     this.blockDome.visible = isBlocking;
     if (isBlocking) {
-      this.blockDome.rotation.y += dt * 2.5;
+      if (this.spec.powerArchetype === 'mystic') {
+        this.shieldVisualMesh.rotation.z += dt * 3.8;
+      } else {
+        this.blockDome.rotation.y += dt * 2.5;
+      }
+    }
+
+    if (this.restraintGroup.visible && this.activeRestraint) {
+      if (this.activeRestraint === 'hex' || this.activeRestraint === 'gravity' || this.activeRestraint === 'electric') {
+        this.restraintGroup.rotation.y += dt * 5.2;
+      } else {
+        this.restraintGroup.rotation.y = Math.sin(performance.now() * 0.008) * 0.14;
+      }
     }
 
     if (this.flashTimer > 0) {

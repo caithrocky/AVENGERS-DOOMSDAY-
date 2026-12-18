@@ -1,4 +1,11 @@
-import type { AIDifficulty, CombatState, InputSnapshot, NimSettings, WeaponStyle } from '../types';
+import type {
+  AIDifficulty,
+  CombatState,
+  GroundPickupKind,
+  InputSnapshot,
+  NimSettings,
+  WeaponStyle,
+} from '../types';
 
 export type TacticalDirective = 'RUSHDOWN' | 'COUNTER' | 'ZONING' | 'EVADE' | 'TAG';
 
@@ -22,6 +29,10 @@ export interface AIStateSnapshot {
   tagCooldown: number;
   is3v3: boolean;
   weaponStyle?: WeaponStyle;
+  nearbyPickup: GroundPickupKind | null;
+  hasHeldPickup: boolean;
+  finishWindowActive: boolean;
+  aiCanFinish: boolean;
 }
 
 export class AIController {
@@ -62,11 +73,51 @@ export class AIController {
       specialPressed: false,
       ultimatePressed: false,
       tagPressed: false,
+      pickupPressed: false,
+      finisherPressed: false,
     };
 
-    const reactionChance = difficulty === 'doomsday' ? 0.88 : difficulty === 'heroic' ? 0.62 : 0.32;
-    const aggression = difficulty === 'doomsday' ? 0.86 : difficulty === 'heroic' ? 0.64 : 0.4;
-    const decisionInterval = difficulty === 'doomsday' ? 0.09 : difficulty === 'heroic' ? 0.15 : 0.24;
+    if (state.finishWindowActive && state.aiCanFinish) {
+      if (difficulty === 'beginner' && Math.random() > 0.35) {
+        return input;
+      }
+      input.finisherPressed = true;
+      return input;
+    }
+
+    const reactionChance =
+      difficulty === 'legendary'
+        ? 0.92
+        : difficulty === 'master'
+          ? 0.78
+          : difficulty === 'heroic'
+            ? 0.6
+            : difficulty === 'recruit'
+              ? 0.32
+              : 0.15;
+    const aggression =
+      difficulty === 'legendary'
+        ? 0.9
+        : difficulty === 'master'
+          ? 0.76
+          : difficulty === 'heroic'
+            ? 0.62
+            : difficulty === 'recruit'
+              ? 0.4
+              : 0.24;
+    const decisionInterval =
+      difficulty === 'legendary'
+        ? 0.075
+        : difficulty === 'master'
+          ? 0.11
+          : difficulty === 'heroic'
+            ? 0.15
+            : difficulty === 'recruit'
+              ? 0.24
+              : 0.38;
+
+    const isLowTier = difficulty === 'beginner' || difficulty === 'recruit';
+    const isHighTier = difficulty === 'master' || difficulty === 'legendary';
 
     // Optional NVIDIA NIM Tactical Advisor (non-blocking, offline-safe fallback)
     const now = performance.now();
@@ -105,13 +156,13 @@ export class AIController {
     if (this.blockHoldTimer > 0 && !state.selfIsFlying) {
       this.blockHoldTimer -= dt;
       if (
-        (preferCounter || difficulty === 'doomsday') &&
+        (preferCounter || isHighTier) &&
         state.opponentState === 'attack_recovery' &&
         state.distance < 2.7
       ) {
         this.blockHoldTimer = 0;
         input.lightPressed = true;
-        this.comboStepRemaining = difficulty === 'doomsday' ? 3 : 2;
+        this.comboStepRemaining = difficulty === 'legendary' ? 3 : 2;
         return input;
       }
       input.blockHeld = true;
@@ -129,15 +180,15 @@ export class AIController {
       Math.random() < reactionChance * counterDefenseMult * dt * 11
     ) {
       if (state.incomingProjectileDist > 0 && Math.random() < 0.56) {
-        if (state.selfCanFly && !state.selfIsFlying && difficulty !== 'recruit') {
+        if (state.selfCanFly && !state.selfIsFlying && difficulty !== 'beginner') {
           input.flyTogglePressed = true;
         } else if (Math.random() < 0.55) {
           input.jumpHeld = true;
-        } else {
+        } else if (difficulty !== 'beginner') {
           input.dodgePressed = true;
           input.moveX = Math.sign(state.dx || 1);
         }
-      } else if (Math.random() < (preferEvade ? 0.45 : 0.25) && difficulty !== 'recruit') {
+      } else if (Math.random() < (preferEvade ? 0.45 : 0.25) && !isLowTier) {
         input.dodgePressed = true;
         input.moveX = -Math.sign(state.dx || 1);
       } else if (!state.selfIsFlying) {
@@ -147,15 +198,17 @@ export class AIController {
       return input;
     }
 
-    // Immediate whiff punish when opponent whiffs close-range
+    // Immediate whiff punish when opponent whiffs close-range or is stunned
     if (
-      (preferCounter || difficulty !== 'recruit') &&
-      (state.opponentState === 'attack_recovery' || state.opponentState === 'guard_break') &&
+      (preferCounter || !isLowTier) &&
+      (state.opponentState === 'attack_recovery' ||
+        state.opponentState === 'guard_break' ||
+        state.opponentState === 'stunned') &&
       state.distance < 2.6 &&
       Math.random() < reactionChance * dt * 10
     ) {
       input.lightPressed = true;
-      this.comboStepRemaining = difficulty === 'doomsday' ? 3 : 2;
+      this.comboStepRemaining = difficulty === 'legendary' ? 3 : difficulty === 'master' ? 2 : 1;
       return input;
     }
 
@@ -170,16 +223,31 @@ export class AIController {
       return input;
     }
 
-    // 4. Periodic Tactical Decision (including Superhero Flight!)
+    // 4. Periodic Tactical Decision (including Ground Pickups & Flight!)
     this.decisionTimer -= dt;
     const dirX = state.dx >= 0 ? 1 : -1;
 
     if (this.decisionTimer <= 0) {
       this.decisionTimer = decisionInterval * (0.8 + Math.random() * 0.4);
 
+      if (
+        state.nearbyPickup &&
+        !state.hasHeldPickup &&
+        state.distance > 2.2 &&
+        difficulty !== 'beginner' &&
+        Math.random() < 0.35
+      ) {
+        input.pickupPressed = true;
+        return input;
+      }
+
       // Aerial engagement: take flight when opponent flies or occasionally for aerial supremacy
-      if (state.selfCanFly && difficulty !== 'recruit') {
-        if (!state.selfIsFlying && (state.opponentIsFlying || state.opponentY > 1.2) && Math.random() < 0.7) {
+      if (state.selfCanFly && difficulty !== 'beginner') {
+        if (
+          !state.selfIsFlying &&
+          (state.opponentIsFlying || state.opponentY > 1.2) &&
+          Math.random() < 0.7
+        ) {
           input.flyTogglePressed = true;
           return input;
         }
@@ -213,14 +281,28 @@ export class AIController {
         const closeAggression = preferCounter ? aggression * 0.7 : aggression;
         if (roll < closeAggression) {
           input.lightPressed = true;
-          this.comboStepRemaining = difficulty === 'doomsday' ? 3 : difficulty === 'heroic' ? 2 : 1;
-        } else if (roll < closeAggression + 0.18) {
+          this.comboStepRemaining =
+            difficulty === 'legendary'
+              ? 3
+              : difficulty === 'master'
+                ? 2
+                : difficulty === 'heroic'
+                  ? 2
+                  : difficulty === 'recruit'
+                    ? 1
+                    : 0;
+        } else if (roll < closeAggression + 0.18 && difficulty !== 'beginner') {
           input.heavyPressed = true;
-        } else if (preferEvade || roll > 0.88) {
+        } else if ((preferEvade || roll > 0.88) && difficulty !== 'beginner') {
           input.dodgePressed = true;
           input.moveX = -dirX;
         }
-      } else if (state.distance < 4.5 && !state.selfIsFlying && Math.random() < 0.12 && difficulty !== 'recruit') {
+      } else if (
+        state.distance < 4.5 &&
+        !state.selfIsFlying &&
+        Math.random() < 0.12 &&
+        !isLowTier
+      ) {
         input.moveX = dirX;
         input.jumpHeld = true;
       }

@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
+  BookOpen,
   Feather,
+  Palette,
   Settings,
   Shield,
   Smartphone,
@@ -11,9 +13,10 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { ARENA_LIST, FIGHTER_LIST, FIGHTERS } from '../roster';
+import { ANIME_SKINS, ARENA_LIST, FIGHTER_LIST, FIGHTERS } from '../roster';
 import type {
   AIDifficulty,
+  AnimeSkinVariant,
   ArenaId,
   BattleMode,
   FighterId,
@@ -25,12 +28,14 @@ import type {
 interface TitleScreenProps {
   saveData: PlayerSaveData;
   selectedMode: BattleMode;
+  selectedSkin: AnimeSkinVariant;
   p1Team: FighterId[];
   p2Team: FighterId[];
   arenaId: ArenaId;
   difficulty: AIDifficulty;
   portraits: Partial<Record<FighterId, string>>;
   onChangeMode: (mode: BattleMode) => void;
+  onSelectSkin: (skin: AnimeSkinVariant) => void;
   onSelectFighter: (side: 'p1' | 'p2', id: FighterId) => void;
   onSelectArena: (id: ArenaId) => void;
   onChangeDifficulty: (d: AIDifficulty) => void;
@@ -196,12 +201,14 @@ const HeroDossierCard: React.FC<{
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   saveData,
   selectedMode,
+  selectedSkin,
   p1Team,
   p2Team,
   arenaId,
   difficulty,
   portraits,
   onChangeMode,
+  onSelectSkin,
   onSelectFighter,
   onSelectArena,
   onChangeDifficulty,
@@ -212,6 +219,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onInstallPwa,
 }) => {
   const [showSettings, setShowSettings] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
   const [activePickSide, setActivePickSide] = useState<'p1' | 'p2'>('p1');
   const [factionFilter, setFactionFilter] = useState<FactionFilter>('ALL');
 
@@ -228,19 +236,19 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2.5 sm:p-4 select-none">
-      {/* Top Bar: Metallic Brand Crest & Quick Utility Strip */}
+      {/* Top Bar: Metallic Anime Crest & Quick Utility Strip */}
       <div className="flex items-start justify-between gap-2">
         <div className="pointer-events-auto flex items-center gap-3">
-          <div className="flex items-center gap-2.5 rounded-xl border border-amber-400/35 bg-[#090d16]/90 px-3 py-1.5 sm:px-3.5 sm:py-2 shadow-[0_10px_30px_rgba(0,0,0,0.65)]">
-            <div className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-amber-600 text-slate-950 shadow-inner">
+          <div className="flex items-center gap-2.5 rounded-xl border border-amber-400/45 bg-[#090d16]/90 px-3 py-1.5 sm:px-3.5 sm:py-2 shadow-[0_10px_30px_rgba(0,0,0,0.65)]">
+            <div className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-rose-500 text-slate-950 shadow-inner">
               <Zap className="h-4 w-4 sm:h-5 sm:w-5 fill-slate-950" />
             </div>
             <div>
               <div className="font-display text-base sm:text-xl leading-none font-extrabold tracking-widest text-amber-300">
                 AVENGERS
               </div>
-              <div className="font-display text-[10px] sm:text-xs font-bold tracking-[0.26em] text-emerald-400">
-                DOOMSDAY · ALL-STARS
+              <div className="font-display text-[10px] sm:text-xs font-bold tracking-[0.22em] text-rose-400">
+                DOOMSDAY · ANIME EDITION
               </div>
             </div>
           </div>
@@ -264,6 +272,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <span>Install</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => setShowGuide(true)}
+            className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#090d16]/90 px-3 py-2 text-xs font-bold text-slate-100 hover:border-sky-400 hover:bg-slate-800"
+          >
+            <BookOpen className="h-4 w-4 text-sky-400" />
+            <span className="hidden sm:inline">Move List</span>
+          </button>
 
           <button
             type="button"
@@ -315,37 +332,36 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         {/* Control Header: Mode + Difficulty + Arena */}
         <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-800/90 pb-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => onChangeMode('1v1')}
-              className={`font-display rounded-lg px-2.5 py-1 text-[11px] font-extrabold tracking-wider transition ${
-                selectedMode === '1v1'
-                  ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow'
-                  : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
-              }`}
-            >
-              1V1 VERSUS
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeMode('3v3')}
-              className={`font-display rounded-lg px-2.5 py-1 text-[11px] font-extrabold tracking-wider transition ${
-                selectedMode === '3v3'
-                  ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow'
-                  : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
-              }`}
-            >
-              3V3 TAG TEAM
-            </button>
+            {(
+              [
+                { id: '1v1', label: '1V1' },
+                { id: '3v3', label: '3V3' },
+                { id: 'arcade', label: 'ARCADE' },
+                { id: 'training', label: 'TRAINING' },
+              ] as Array<{ id: BattleMode; label: string }>
+            ).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => onChangeMode(m.id)}
+                className={`font-display min-h-[34px] rounded-lg px-2.5 py-1 text-[11px] font-extrabold tracking-wider transition ${
+                  selectedMode === m.id
+                    ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow'
+                    : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
 
             <div className="mx-0.5 hidden sm:block h-4 w-px bg-slate-700" />
 
-            {(['recruit', 'heroic', 'doomsday'] as AIDifficulty[]).map((d) => (
+            {(['beginner', 'recruit', 'heroic', 'master', 'legendary'] as AIDifficulty[]).map((d) => (
               <button
                 key={d}
                 type="button"
                 onClick={() => onChangeDifficulty(d)}
-                className={`rounded-lg px-2 py-1 text-[10px] font-bold uppercase tracking-wider transition ${
+                className={`min-h-[32px] rounded-lg px-2 py-1 text-[10px] font-bold uppercase tracking-wider transition ${
                   difficulty === d
                     ? 'border border-emerald-400/70 bg-emerald-500/20 text-emerald-300'
                     : 'bg-slate-900 text-slate-400 hover:text-slate-200'
@@ -356,31 +372,37 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             ))}
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             {ARENA_LIST.map((a) => (
               <button
                 key={a.id}
                 type="button"
                 onClick={() => onSelectArena(a.id)}
-                className={`font-display rounded-lg px-2.5 py-1 text-[10px] font-bold tracking-wider transition ${
+                className={`font-display min-h-[34px] rounded-lg px-2.5 py-1 text-[10px] font-bold tracking-wider transition ${
                   arenaId === a.id
                     ? 'border border-sky-400/75 bg-sky-500/20 text-sky-200'
                     : 'bg-slate-900 text-slate-400 hover:text-slate-200'
                 }`}
               >
-                {a.id === 'citadel' ? 'CITADEL' : a.id === 'helicarrier' ? 'HELICARRIER' : 'BIFROST'}
+                {a.id === 'citadel'
+                  ? 'CITADEL'
+                  : a.id === 'helicarrier'
+                    ? 'HELICARRIER'
+                    : a.id === 'bifrost'
+                      ? 'BIFROST'
+                      : 'NEO-TOKYO'}
               </button>
             ))}
           </div>
         </div>
 
-        {/* Squad Draft Switch + Faction Filter Tabs */}
+        {/* Squad Draft Switch + Anime Skin Selector + Faction Filter Tabs */}
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold">
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setActivePickSide('p1')}
-              className={`rounded-md px-2.5 py-1 transition ${
+              className={`min-h-[30px] rounded-md px-2.5 py-1 transition ${
                 activePickSide === 'p1'
                   ? 'border border-sky-400/75 bg-sky-500/25 text-sky-200'
                   : 'bg-slate-900 text-slate-400 hover:text-slate-200'
@@ -388,17 +410,37 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             >
               DRAFT P1: {p1Team.map((id) => shortHeroName(FIGHTERS[id].name)).join(' · ')}
             </button>
-            <button
-              type="button"
-              onClick={() => setActivePickSide('p2')}
-              className={`rounded-md px-2.5 py-1 transition ${
-                activePickSide === 'p2'
-                  ? 'border border-rose-400/75 bg-rose-500/25 text-rose-200'
-                  : 'bg-slate-900 text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              DRAFT AI: {p2Team.map((id) => shortHeroName(FIGHTERS[id].name)).join(' · ')}
-            </button>
+            {selectedMode !== 'arcade' && (
+              <button
+                type="button"
+                onClick={() => setActivePickSide('p2')}
+                className={`min-h-[30px] rounded-md px-2.5 py-1 transition ${
+                  activePickSide === 'p2'
+                    ? 'border border-rose-400/75 bg-rose-500/25 text-rose-200'
+                    : 'bg-slate-900 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                DRAFT AI: {p2Team.map((id) => shortHeroName(FIGHTERS[id].name)).join(' · ')}
+              </button>
+            )}
+
+            <div className="flex items-center gap-1 rounded-md border border-slate-800 bg-slate-950/90 px-1.5 py-0.5">
+              <Palette className="h-3 w-3 text-amber-400" />
+              {ANIME_SKINS.map((sk) => (
+                <button
+                  key={sk.id}
+                  type="button"
+                  onClick={() => onSelectSkin(sk.id)}
+                  className={`min-h-[26px] rounded px-2 py-0.5 text-[9px] font-extrabold tracking-wider transition ${
+                    selectedSkin === sk.id
+                      ? 'bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {sk.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="flex items-center gap-1">
@@ -414,7 +456,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setFactionFilter(tab.id)}
-                className={`rounded-md px-2 py-1 text-[10px] font-bold tracking-wider transition ${
+                className={`min-h-[30px] rounded-md px-2 py-1 text-[10px] font-bold tracking-wider transition ${
                   factionFilter === tab.id
                     ? 'border border-amber-400/70 bg-amber-500/20 text-amber-200'
                     : 'bg-slate-900 text-slate-400 hover:text-slate-200'
@@ -494,7 +536,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
 
         <div className="mt-1.5 text-center text-[10px] font-medium text-slate-400">
-          Touchscreen: Left Stick + Fly / Guard / Step / Strike / Heavy / Ability / Ultimate · Keyboard: WASD · F Fly · J/K Strikes · L Block · Shift Step · U Ability · I Ultimate · Q Tag
+          Keyboard: WASD Move · F Fly · J/K Strikes · L Block · Shift Dash · U Special · I Ultimate · E Pick Up Debris · R Finisher · Q Tag
         </div>
       </div>
 
@@ -519,6 +561,31 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
 
             <div className="mt-4 space-y-4 text-sm">
+              {/* 5-Tier Difficulty Setting */}
+              <div>
+                <div className="mb-1.5 font-bold text-slate-200">
+                  AI Combat Difficulty
+                </div>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {(['beginner', 'recruit', 'heroic', 'master', 'legendary'] as AIDifficulty[]).map(
+                    (d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => onChangeDifficulty(d)}
+                        className={`font-display rounded-lg border py-2 text-[10px] font-extrabold uppercase tracking-wider ${
+                          difficulty === d
+                            ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                            : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {d}
+                      </button>
+                    ),
+                  )}
+                </div>
+              </div>
+
               {/* Scalable Graphics */}
               <div>
                 <div className="mb-1.5 font-bold text-slate-200">
@@ -674,7 +741,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     {saveData.totalKOs} KOs
                   </div>
                   <div className="text-slate-400 tabular-nums">
-                    Best Combo: {saveData.highestCombo}x
+                    Best Combo: {saveData.highestCombo}x · Parries: {saveData.totalParries} · Arcade Clears: {saveData.arcadeClears}
                   </div>
                 </div>
                 <button
@@ -684,6 +751,76 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 >
                   Reset Save
                 </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Anime Move List & Mechanics Guide Modal */}
+      {showGuide && (
+        <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-700 bg-[#090d16] p-5 text-slate-100 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <BookOpen className="h-5 w-5 text-sky-400" />
+                <h2 className="font-display text-lg font-extrabold tracking-wider">
+                  ANIME COMBAT MOVE LIST & GUIDE
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowGuide(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-2.5 text-xs">
+              <div className="rounded-xl border border-cyan-500/40 bg-cyan-950/20 p-3">
+                <div className="font-display font-extrabold text-cyan-300">
+                  PERFECT PARRY (JUST GUARD) · HOLD GUARD &lt; 0.22s
+                </div>
+                <p className="mt-1 text-slate-300">
+                  Tap Guard (L / Guard Button) right before impact to negate 100% damage, restore Guard, gain +20 Meter, and stagger the attacker.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-amber-500/40 bg-amber-950/20 p-3">
+                <div className="font-display font-extrabold text-amber-300">
+                  ANIME AWAKENING OVERDRIVE · BELOW 35% HP
+                </div>
+                <p className="mt-1 text-slate-300">
+                  Automatically ignites golden anime aura below 35% HP: +25 Meter, +18% Attack Damage, and +12% Movement Speed.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-800 bg-slate-900/80 p-3">
+                <div>
+                  <div className="font-bold text-amber-300">3-HIT CHAIN</div>
+                  <div className="text-slate-300">Light → Light → Light (Knockdown)</div>
+                </div>
+                <div>
+                  <div className="font-bold text-orange-300">BREAKER COMBO</div>
+                  <div className="text-slate-300">Light → Light → Heavy</div>
+                </div>
+                <div>
+                  <div className="font-bold text-violet-300">SPECIAL (30 METER)</div>
+                  <div className="text-slate-300">U Key / Special Button (Unique CC/Trap)</div>
+                </div>
+                <div>
+                  <div className="font-bold text-rose-300">ULTIMATE (100 METER)</div>
+                  <div className="text-slate-300">I Key / Ultimate Cut-In Burst</div>
+                </div>
+                <div>
+                  <div className="font-bold text-emerald-300">FINISHER (0 HP FOE)</div>
+                  <div className="text-slate-300">R Key / Finisher Button when foe is groggy</div>
+                </div>
+                <div>
+                  <div className="font-bold text-sky-300">FLIGHT & DEBRIS</div>
+                  <div className="text-slate-300">F to Fly (Aerial heroes) · E near rubble to Grab</div>
+                </div>
               </div>
             </div>
           </div>

@@ -1,4 +1,13 @@
-import type { ArenaId, ArenaSpec, AttackId, FighterId, FighterSpec, MoveFrameData } from './types';
+import type {
+  AnimeSkinVariant,
+  ArenaId,
+  ArenaSpec,
+  AttackId,
+  FighterId,
+  FighterPalette,
+  FighterSpec,
+  MoveFrameData,
+} from './types';
 
 function buildBaseMoves(
   overrides: Partial<Record<AttackId, Partial<MoveFrameData>>>,
@@ -10,16 +19,16 @@ function buildBaseMoves(
       startup: 0.08,
       active: 0.09,
       recovery: 0.14,
-      damage: 48,
-      chipDamage: 8,
-      guardDamage: 12,
-      meterGain: 7,
+      damage: 18,
+      chipDamage: 3,
+      guardDamage: 10,
+      meterGain: 9,
       meterCost: 0,
-      knockbackX: 2.2,
+      knockbackX: 2.0,
       knockbackY: 0,
       hitstun: 0.28,
       blockstun: 0.16,
-      hitstop: 0.028,
+      hitstop: 0.025,
       range: 2.05,
       hitboxRadius: 0.68,
       hitboxBone: 'rightHand',
@@ -32,16 +41,16 @@ function buildBaseMoves(
       startup: 0.09,
       active: 0.1,
       recovery: 0.16,
-      damage: 58,
-      chipDamage: 10,
-      guardDamage: 15,
-      meterGain: 8,
+      damage: 24,
+      chipDamage: 4,
+      guardDamage: 13,
+      meterGain: 10,
       meterCost: 0,
-      knockbackX: 2.8,
+      knockbackX: 2.6,
       knockbackY: 0,
       hitstun: 0.32,
       blockstun: 0.18,
-      hitstop: 0.032,
+      hitstop: 0.03,
       range: 2.2,
       hitboxRadius: 0.72,
       hitboxBone: 'leftHand',
@@ -54,16 +63,16 @@ function buildBaseMoves(
       startup: 0.12,
       active: 0.12,
       recovery: 0.24,
-      damage: 86,
-      chipDamage: 16,
-      guardDamage: 22,
-      meterGain: 12,
+      damage: 36,
+      chipDamage: 7,
+      guardDamage: 18,
+      meterGain: 14,
       meterCost: 0,
-      knockbackX: 7.2,
-      knockbackY: 3.4,
-      hitstun: 0.48,
+      knockbackX: 6.8,
+      knockbackY: 3.2,
+      hitstun: 0.46,
       blockstun: 0.24,
-      hitstop: 0.052,
+      hitstop: 0.045,
       range: 2.45,
       hitboxRadius: 0.82,
       hitboxBone: 'rightFoot',
@@ -77,16 +86,16 @@ function buildBaseMoves(
       startup: 0.18,
       active: 0.14,
       recovery: 0.28,
-      damage: 108,
-      chipDamage: 20,
-      guardDamage: 30,
-      meterGain: 14,
+      damage: 82,
+      chipDamage: 18,
+      guardDamage: 32,
+      meterGain: 16,
       meterCost: 0,
-      knockbackX: 4.2,
+      knockbackX: 4.5,
       knockbackY: 7.6,
       hitstun: 0.62,
       blockstun: 0.28,
-      hitstop: 0.064,
+      hitstop: 0.068,
       range: 2.35,
       hitboxRadius: 0.86,
       hitboxBone: 'weapon',
@@ -100,16 +109,16 @@ function buildBaseMoves(
       startup: 0.16,
       active: 0.15,
       recovery: 0.28,
-      damage: 122,
-      chipDamage: 24,
-      guardDamage: 34,
-      meterGain: 16,
+      damage: 98,
+      chipDamage: 22,
+      guardDamage: 36,
+      meterGain: 18,
       meterCost: 0,
       knockbackX: 9.2,
       knockbackY: 4.5,
       hitstun: 0.58,
       blockstun: 0.3,
-      hitstop: 0.072,
+      hitstop: 0.075,
       range: 2.55,
       hitboxRadius: 0.92,
       hitboxBone: 'weapon',
@@ -123,16 +132,16 @@ function buildBaseMoves(
       startup: 0.1,
       active: 0.18,
       recovery: 0.18,
-      damage: 78,
-      chipDamage: 14,
-      guardDamage: 20,
-      meterGain: 10,
+      damage: 34,
+      chipDamage: 6,
+      guardDamage: 16,
+      meterGain: 11,
       meterCost: 0,
       knockbackX: 4.6,
       knockbackY: 1.5,
       hitstun: 0.42,
       blockstun: 0.22,
-      hitstop: 0.045,
+      hitstop: 0.04,
       range: 2.25,
       hitboxRadius: 0.82,
       hitboxBone: 'rightFoot',
@@ -144,16 +153,16 @@ function buildBaseMoves(
       startup: 0.16,
       active: 0.18,
       recovery: 0.26,
-      damage: 138,
+      damage: 145,
       chipDamage: 28,
-      guardDamage: 32,
+      guardDamage: 36,
       meterGain: 8,
       meterCost: 30,
       knockbackX: 8.5,
       knockbackY: 3.8,
-      hitstun: 0.56,
+      hitstun: 0.58,
       blockstun: 0.3,
-      hitstop: 0.068,
+      hitstop: 0.07,
       range: 3.2,
       hitboxRadius: 1.05,
       hitboxBone: 'weapon',
@@ -169,16 +178,16 @@ function buildBaseMoves(
       startup: 0.28,
       active: 0.36,
       recovery: 0.38,
-      damage: 285,
-      chipDamage: 62,
-      guardDamage: 75,
+      damage: 295,
+      chipDamage: 64,
+      guardDamage: 80,
       meterGain: 0,
       meterCost: 100,
       knockbackX: 12.5,
       knockbackY: 7.5,
       hitstun: 0.9,
       blockstun: 0.45,
-      hitstop: 0.08,
+      hitstop: 0.085,
       range: 4.6,
       hitboxRadius: 1.85,
       hitboxBone: 'chest',
@@ -191,7 +200,12 @@ function buildBaseMoves(
   };
 
   for (const key of Object.keys(overrides) as AttackId[]) {
-    defaults[key] = { ...defaults[key], ...overrides[key] };
+    const ov = { ...overrides[key] };
+    // Keep normal light hits light on vitality so battles last & specials/heavies shine
+    if ((key === 'light_1' || key === 'light_2' || key === 'light_3' || key === 'air_kick') && ov.damage) {
+      ov.damage = Math.max(16, Math.round(ov.damage * 0.42));
+    }
+    defaults[key] = { ...defaults[key], ...ov };
   }
   return defaults;
 }
@@ -202,8 +216,13 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
     name: 'IRON MAN',
     title: 'Tony Stark · Mark LXXXV',
     faction: 'Avengers',
-    maxHp: 1000,
-    maxGuard: 100,
+    powerArchetype: 'tech',
+    armorZones: { head: 'metal_armor', chest: 'metal_armor', limbs: 'metal_armor' },
+    specialKind: 'repulsor_shield',
+    finisherName: 'Mark LXXXV Unibeam Execution',
+    finisherDesc: 'Nano-blade rush followed by a point-blank full-reactor chest Unibeam blast.',
+    maxHp: 1120,
+    maxGuard: 110,
     walkSpeed: 7.4,
     jumpForce: 11.8,
     dodgeSpeed: 15.5,
@@ -254,8 +273,13 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
     name: 'THOR',
     title: 'God of Thunder · Stormbreaker',
     faction: 'Avengers',
-    maxHp: 1150,
-    maxGuard: 115,
+    powerArchetype: 'cosmic',
+    armorZones: { head: 'none', chest: 'metal_armor', limbs: 'none' },
+    specialKind: 'thunder_cage',
+    finisherName: 'Bifrost Lightning Guillotine',
+    finisherDesc: 'Summons an Odinforce lightning pillar and splits the arena with Stormbreaker.',
+    maxHp: 1280,
+    maxGuard: 120,
     walkSpeed: 6.4,
     jumpForce: 11.4,
     dodgeSpeed: 13.8,
@@ -311,8 +335,13 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
     name: 'CAPTAIN AMERICA',
     title: 'Steve Rogers · Endgame Suit',
     faction: 'Avengers',
-    maxHp: 1040,
-    maxGuard: 130,
+    powerArchetype: 'agile',
+    armorZones: { head: 'suit', chest: 'suit', limbs: 'suit' },
+    specialKind: 'shield_ricochet',
+    finisherName: 'Vibranium Liberty Execute',
+    finisherDesc: 'Staggering shield uppercut into an airborne full-force Vibranium dome smash.',
+    maxHp: 1160,
+    maxGuard: 140,
     walkSpeed: 7.7,
     jumpForce: 12.0,
     dodgeSpeed: 16.0,
@@ -363,8 +392,13 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
     name: 'SCARLET WITCH',
     title: 'Wanda Maximoff · Chaos Magic',
     faction: 'Avengers',
-    maxHp: 930,
-    maxGuard: 95,
+    powerArchetype: 'mystic',
+    armorZones: { head: 'none', chest: 'suit', limbs: 'none' },
+    specialKind: 'chaos_lift',
+    finisherName: 'Reality Unraveling',
+    finisherDesc: 'Suspends the broken foe in crimson Chaos Hex and implodes reality around them.',
+    maxHp: 1040,
+    maxGuard: 100,
     walkSpeed: 8.1,
     jumpForce: 12.6,
     dodgeSpeed: 17.2,
@@ -416,8 +450,13 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
     name: 'HULK',
     title: 'Bruce Banner · Gamma Titan',
     faction: 'Avengers',
-    maxHp: 1380,
-    maxGuard: 120,
+    powerArchetype: 'brute',
+    armorZones: { head: 'none', chest: 'none', limbs: 'none' },
+    specialKind: 'gamma_slam',
+    finisherName: 'Worldbreaker Pummel',
+    finisherDesc: 'Cataclysmic Gamma slam cratering the battlefield beneath the defeated foe.',
+    maxHp: 1520,
+    maxGuard: 130,
     walkSpeed: 5.9,
     jumpForce: 13.0,
     dodgeSpeed: 12.6,
@@ -471,8 +510,13 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
     name: 'SPIDER-MAN',
     title: 'Peter Parker · Iron Spider',
     faction: 'Avengers',
-    maxHp: 920,
-    maxGuard: 90,
+    powerArchetype: 'agile',
+    armorZones: { head: 'suit', chest: 'suit', limbs: 'suit' },
+    specialKind: 'web_snare',
+    finisherName: 'Maximum Web-Slingshot',
+    finisherDesc: 'Tightens the enemy in tensile webbing before launching a supersonic dive kick.',
+    maxHp: 1040,
+    maxGuard: 95,
     walkSpeed: 8.8,
     jumpForce: 14.2,
     dodgeSpeed: 18.8,
@@ -524,8 +568,13 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
     name: 'BLACK PANTHER',
     title: "T'Challa · Vibranium Habit",
     faction: 'Avengers',
-    maxHp: 990,
-    maxGuard: 110,
+    powerArchetype: 'agile',
+    armorZones: { head: 'suit', chest: 'suit', limbs: 'suit' },
+    specialKind: 'vibranium_pulse',
+    finisherName: 'Bast Kinetic Rend',
+    finisherDesc: 'Triple Vibranium claw laceration detonating stored purple kinetic energy.',
+    maxHp: 1120,
+    maxGuard: 118,
     walkSpeed: 8.5,
     jumpForce: 13.0,
     dodgeSpeed: 18.0,
@@ -579,8 +628,13 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
     name: 'DOCTOR STRANGE',
     title: 'Stephen Strange · Sorcerer Supreme',
     faction: 'Avengers',
-    maxHp: 960,
-    maxGuard: 105,
+    powerArchetype: 'mystic',
+    armorZones: { head: 'none', chest: 'suit', limbs: 'suit' },
+    specialKind: 'portal_ambush',
+    finisherName: 'Mirror Dimension Shatter',
+    finisherDesc: 'Drops the victim through an Eldritch portal and shatters the Mirror Dimension.',
+    maxHp: 1080,
+    maxGuard: 115,
     walkSpeed: 7.3,
     jumpForce: 11.8,
     dodgeSpeed: 16.0,
@@ -631,8 +685,13 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
     name: 'CAPTAIN MARVEL',
     title: 'Carol Danvers · Binary Photon',
     faction: 'Avengers',
-    maxHp: 1060,
-    maxGuard: 110,
+    powerArchetype: 'cosmic',
+    armorZones: { head: 'none', chest: 'suit', limbs: 'suit' },
+    specialKind: 'binary_surge',
+    finisherName: 'Binary Supernova Dive',
+    finisherDesc: 'Ignites full Binary aura and spears straight through the opponent in golden photon fire.',
+    maxHp: 1180,
+    maxGuard: 118,
     walkSpeed: 8.2,
     jumpForce: 12.6,
     dodgeSpeed: 17.5,
@@ -683,8 +742,13 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
     name: 'BLACK WIDOW',
     title: "Natasha Romanoff · Widow's Bite",
     faction: 'Avengers',
-    maxHp: 900,
-    maxGuard: 92,
+    powerArchetype: 'agile',
+    armorZones: { head: 'none', chest: 'suit', limbs: 'suit' },
+    specialKind: 'widow_bite',
+    finisherName: 'Red Room Execution',
+    finisherDesc: 'High-voltage Widow Bite paralyzer followed by an acrobatic takedown strike.',
+    maxHp: 1020,
+    maxGuard: 98,
     walkSpeed: 8.7,
     jumpForce: 12.8,
     dodgeSpeed: 18.6,
@@ -736,8 +800,13 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
     name: 'VISION',
     title: 'Solar Synthezoid · Mind Stone',
     faction: 'Avengers',
-    maxHp: 1080,
-    maxGuard: 118,
+    powerArchetype: 'tech',
+    armorZones: { head: 'metal_armor', chest: 'metal_armor', limbs: 'metal_armor' },
+    specialKind: 'phase_beam',
+    finisherName: 'Solar Mind Obliteration',
+    finisherDesc: 'Phases behind the stunned opponent and fires a piercing Mind Stone laser.',
+    maxHp: 1190,
+    maxGuard: 124,
     walkSpeed: 7.2,
     jumpForce: 11.8,
     dodgeSpeed: 15.8,
@@ -787,8 +856,13 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
     name: 'WOLVERINE',
     title: 'Logan · Adamantium Claws',
     faction: 'X-Men',
-    maxHp: 1120,
-    maxGuard: 108,
+    powerArchetype: 'agile',
+    armorZones: { head: 'suit', chest: 'suit', limbs: 'none' },
+    specialKind: 'berserk_slash',
+    finisherName: 'Weapon X Final X-Rend',
+    finisherDesc: 'Feral leaping barrage ending in a crossed six-claw Adamantium X-slash.',
+    maxHp: 1240,
+    maxGuard: 112,
     walkSpeed: 8.1,
     jumpForce: 12.2,
     dodgeSpeed: 16.4,
@@ -842,8 +916,13 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
     name: 'DEADPOOL',
     title: 'Wade Wilson · Merc with a Mouth',
     faction: 'X-Men',
-    maxHp: 1020,
-    maxGuard: 100,
+    powerArchetype: 'agile',
+    armorZones: { head: 'suit', chest: 'suit', limbs: 'suit' },
+    specialKind: 'katana_blink',
+    finisherName: "Director's Cut Katana Blitz",
+    finisherDesc: 'Teleports behind the victim with dual spinning steel katanas and a cheeky finisher.',
+    maxHp: 1140,
+    maxGuard: 106,
     walkSpeed: 8.4,
     jumpForce: 12.8,
     dodgeSpeed: 17.6,
@@ -896,8 +975,13 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
     name: 'STAR-LORD',
     title: 'Peter Quill · Legendary Outlaw',
     faction: 'Cosmic',
-    maxHp: 960,
-    maxGuard: 96,
+    powerArchetype: 'tech',
+    armorZones: { head: 'metal_armor', chest: 'suit', limbs: 'suit' },
+    specialKind: 'gravity_mine',
+    finisherName: 'Gravity-Locked Quad Blast',
+    finisherDesc: 'Pins the target in a Gravity Mine field and fires twin Element Blasters point-blank.',
+    maxHp: 1080,
+    maxGuard: 104,
     walkSpeed: 8.0,
     jumpForce: 12.2,
     dodgeSpeed: 16.8,
@@ -947,8 +1031,13 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
     name: 'DOCTOR DOOM',
     title: 'Victor Von Doom · Doomsday',
     faction: 'Doomsday',
-    maxHp: 1200,
-    maxGuard: 125,
+    powerArchetype: 'mystic',
+    armorZones: { head: 'metal_armor', chest: 'metal_armor', limbs: 'metal_armor' },
+    specialKind: 'latverian_trap',
+    finisherName: 'Doomsday Arcane Ruin',
+    finisherDesc: 'Lifts the defeated challenger in emerald arcane runes before detonating Latverian plasma.',
+    maxHp: 1320,
+    maxGuard: 132,
     walkSpeed: 6.7,
     jumpForce: 11.2,
     dodgeSpeed: 14.2,
@@ -1001,8 +1090,13 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
     name: 'THANOS',
     title: 'Mad Titan · Infinity Gauntlet',
     faction: 'Doomsday',
-    maxHp: 1340,
-    maxGuard: 135,
+    powerArchetype: 'cosmic',
+    armorZones: { head: 'none', chest: 'metal_armor', limbs: 'metal_armor' },
+    specialKind: 'infinity_crush',
+    finisherName: 'Infinity Gauntlet Obliteration',
+    finisherDesc: 'Unleashes the Power & Space Stones in a devastating Titan ground-shatter snap.',
+    maxHp: 1480,
+    maxGuard: 145,
     walkSpeed: 6.0,
     jumpForce: 11.2,
     dodgeSpeed: 13.0,
@@ -1054,8 +1148,13 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
     name: 'LOKI',
     title: 'God of Mischief · Laevateinn',
     faction: 'Doomsday',
-    maxHp: 940,
-    maxGuard: 98,
+    powerArchetype: 'mystic',
+    armorZones: { head: 'none', chest: 'metal_armor', limbs: 'suit' },
+    specialKind: 'illusion_swap',
+    finisherName: 'Asgardian Shadow Backstab',
+    finisherDesc: 'Conjures emerald Seidr illusions before driving twin daggers from behind.',
+    maxHp: 1060,
+    maxGuard: 104,
     walkSpeed: 8.2,
     jumpForce: 12.2,
     dodgeSpeed: 17.8,
@@ -1106,8 +1205,13 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
     name: 'MAGNETO',
     title: 'Erik Lehnsherr · Master of Magnetism',
     faction: 'Doomsday',
-    maxHp: 1020,
-    maxGuard: 112,
+    powerArchetype: 'mystic',
+    armorZones: { head: 'metal_armor', chest: 'metal_armor', limbs: 'suit' },
+    specialKind: 'magnetic_crush',
+    finisherName: 'Polaris Magnetic Implosion',
+    finisherDesc: 'Crushes the target inside a violent electromagnetic vortex.',
+    maxHp: 1140,
+    maxGuard: 120,
     walkSpeed: 7.1,
     jumpForce: 11.6,
     dodgeSpeed: 15.2,
@@ -1157,8 +1261,13 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
     name: 'VENOM',
     title: 'Eddie Brock · Lethal Protector',
     faction: 'Doomsday',
-    maxHp: 1220,
-    maxGuard: 112,
+    powerArchetype: 'symbiote',
+    armorZones: { head: 'none', chest: 'none', limbs: 'none' },
+    specialKind: 'symbiote_bind',
+    finisherName: 'Lethal Symbiote Maul',
+    finisherDesc: 'Snares the victim in razor Klyntar tendrils and delivers a savage symbiote mauling.',
+    maxHp: 1350,
+    maxGuard: 118,
     walkSpeed: 7.1,
     jumpForce: 12.8,
     dodgeSpeed: 15.6,
@@ -1209,8 +1318,13 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
     name: 'WINTER SOLDIER',
     title: 'Bucky Barnes · Vibranium Arm',
     faction: 'Doomsday',
-    maxHp: 1010,
-    maxGuard: 108,
+    powerArchetype: 'tech',
+    armorZones: { head: 'none', chest: 'suit', limbs: 'metal_armor' },
+    specialKind: 'emp_bionic',
+    finisherName: 'Bionic Kill Protocol',
+    finisherDesc: 'Disorients with an EMP burst before unleashing a crushing Vibranium-arm slam.',
+    maxHp: 1130,
+    maxGuard: 116,
     walkSpeed: 7.9,
     jumpForce: 12.0,
     dodgeSpeed: 16.5,
@@ -1305,7 +1419,7 @@ export const ARENAS: Record<ArenaId, ArenaSpec> = {
     skyTop: '#140b29',
     skyBottom: '#31144b',
     fogColor: '#1f1037',
-    fogDensity: 0.015,
+    fogDensity: 0.014,
     floorPrimary: '#2e1065',
     floorAccent: '#f59e0b',
     keyLightColor: '#fef08a',
@@ -1316,6 +1430,134 @@ export const ARENAS: Record<ArenaId, ArenaSpec> = {
     accentGlowColor: '#fbbf24',
     boundaryRadius: 12.5,
   },
+  neo_sanctum: {
+    id: 'neo_sanctum',
+    name: 'NEO-TOKYO SANCTUM',
+    subtitle: 'Sakura Shrine Sky-Deck',
+    skyTop: '#1a0b2e',
+    skyBottom: '#6b1d45',
+    fogColor: '#36133b',
+    fogDensity: 0.013,
+    floorPrimary: '#1c192b',
+    floorAccent: '#fb7185',
+    keyLightColor: '#ffedd5',
+    keyLightIntensity: 2.55,
+    hemiSkyColor: '#f9a8d4',
+    hemiGroundColor: '#1e1b4b',
+    rimLightColor: '#38bdf8',
+    accentGlowColor: '#fb7185',
+    boundaryRadius: 12.5,
+  },
 };
 
 export const ARENA_LIST: ArenaSpec[] = Object.values(ARENAS);
+
+export const ANIME_SKINS: Array<{ id: AnimeSkinVariant; label: string; badge: string }> = [
+  { id: 'classic', label: 'ANIME CLASSIC', badge: 'ORIGINAL' },
+  { id: 'awakened', label: 'AWAKENED GOLD', badge: 'OVERDRIVE' },
+  { id: 'shadow_ink', label: 'CRIMSON INK', badge: 'MANGA NOIR' },
+];
+
+export function resolveAnimeSkinPalette(
+  spec: FighterSpec,
+  skin: AnimeSkinVariant = 'classic',
+): FighterPalette {
+  const base = spec.palette;
+  if (skin === 'awakened') {
+    return {
+      ...base,
+      primary: spec.id === 'iron_vanguard' ? '#f59e0b' : spec.id === 'doctor_doomsday' ? '#e2e8f0' : base.secondary,
+      secondary: '#fef08a',
+      accent: base.primary,
+      emissive: '#fbbf24',
+      visorColor: '#fef08a',
+      capeColor: base.capeColor ? '#f59e0b' : undefined,
+    };
+  }
+  if (skin === 'shadow_ink') {
+    return {
+      ...base,
+      primary: '#18181b',
+      secondary: '#ef4444',
+      accent: base.primary,
+      emissive: '#f43f5e',
+      visorColor: '#fb7185',
+      capeColor: base.capeColor ? '#991b1b' : undefined,
+    };
+  }
+  return base;
+}
+
+export function getArcadeTowerOpponents(playerId: FighterId): FighterId[] {
+  const stages: FighterId[] = ['winter_soldier', 'thanos', 'doctor_doomsday'];
+  if (playerId === 'doctor_doomsday') {
+    return ['vibra_sentinel', 'thunderclad', 'iron_vanguard'];
+  }
+  if (playerId === 'thanos') {
+    return ['doctor_strange', 'captain_marvel', 'iron_vanguard'];
+  }
+  if (playerId === 'winter_soldier') {
+    return ['black_widow', 'magneto', 'doctor_doomsday'];
+  }
+  return stages;
+}
+
+/**
+ * Matchup power advantage matrix so different Marvel archetypes and powers
+ * genuinely counter or overpower specific opponents.
+ */
+export function getMatchupAdvantage(
+  attacker: FighterSpec,
+  defender: FighterSpec,
+  attackId: AttackId,
+): { multiplier: number; label?: string } {
+  const defMetalCount =
+    (defender.armorZones.head === 'metal_armor' ? 1 : 0) +
+    (defender.armorZones.chest === 'metal_armor' ? 1 : 0) +
+    (defender.armorZones.limbs === 'metal_armor' ? 1 : 0);
+
+  // Magneto crushes metallic armor and adamantium skeletons
+  if (attacker.id === 'magneto' && (defMetalCount > 0 || defender.id === 'wolverine')) {
+    return { multiplier: 1.28, label: 'MAGNETIC ADVANTAGE!' };
+  }
+
+  // Thermal / Lightning / Sonic attacks burn Venom's symbiote weakness
+  if (
+    defender.powerArchetype === 'symbiote' &&
+    (attacker.id === 'thunderclad' ||
+      attacker.id === 'iron_vanguard' ||
+      attacker.id === 'captain_marvel' ||
+      attacker.id === 'star_lord') &&
+    (attackId === 'special' || attackId === 'ultimate')
+  ) {
+    return { multiplier: 1.28, label: 'THERMAL / SONIC WEAKNESS!' };
+  }
+
+  // Mystic counters Brute & Cosmic powerhouses
+  if (
+    attacker.powerArchetype === 'mystic' &&
+    (defender.powerArchetype === 'brute' || defender.powerArchetype === 'cosmic')
+  ) {
+    return { multiplier: 1.18, label: 'MYSTIC OVERPOWER!' };
+  }
+
+  // Heavy Cosmic / Brute powerhouses hit agile fighters much harder
+  if (
+    (attacker.powerArchetype === 'cosmic' || attacker.powerArchetype === 'brute') &&
+    defender.powerArchetype === 'agile'
+  ) {
+    return { multiplier: 1.2, label: 'POWERHOUSE CRUSH!' };
+  }
+
+  // Tech disrupts Mystic casters on precision hits
+  if (
+    attacker.powerArchetype === 'tech' &&
+    defender.powerArchetype === 'mystic' &&
+    (attackId === 'heavy' || attackId === 'special' || attackId === 'ultimate')
+  ) {
+    return { multiplier: 1.15, label: 'TECH COUNTER!' };
+  }
+
+  return { multiplier: 1.0 };
+}
+

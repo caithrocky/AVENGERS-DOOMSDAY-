@@ -10,57 +10,82 @@
     height: 100%;
     overflow: hidden;
     background-color: #050810;
-    font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+    font-family: 'Segoe UI', 'Avenir Next', 'Helvetica Neue', ui-sans-serif, system-ui, sans-serif;
     overscroll-behavior: none;
     touch-action: none;
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
   }
 }
 
 .font-display {
-  font-family: 'Oxanium', ui-sans-serif, system-ui, sans-serif;
+  font-family: 'Arial Black', 'Trebuchet MS', 'Segoe UI', ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.03em;
 }
 
 @keyframes combat-float-up {
   0% {
     opacity: 0;
-    transform: translate(-50%, -25%) scale(0.72);
+    transform: translate(-50%, -25%) scale(0.68) rotate(-4deg);
   }
   18% {
     opacity: 1;
-    transform: translate(-50%, -55%) scale(1.12);
+    transform: translate(-50%, -58%) scale(1.18) rotate(2deg);
   }
   80% {
     opacity: 1;
-    transform: translate(-50%, -115%) scale(1);
+    transform: translate(-50%, -118%) scale(1) rotate(0deg);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -145%) scale(0.92);
+    transform: translate(-50%, -148%) scale(0.92);
   }
 }
 
 .animate-combat-popup {
-  animation: combat-float-up 0.82s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: combat-float-up 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes banner-slam {
   0% {
     opacity: 0;
-    transform: scale(1.32);
+    transform: skewX(-10deg) scale(1.38);
   }
   25% {
     opacity: 1;
-    transform: scale(1);
+    transform: skewX(-10deg) scale(1);
   }
   100% {
     opacity: 1;
-    transform: scale(1);
+    transform: skewX(-10deg) scale(1);
   }
 }
 
 .animate-banner-slam {
   animation: banner-slam 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes anime-cutin-slide {
+  0% {
+    opacity: 0;
+    transform: translateX(-28%) skewX(-14deg) scale(1.06);
+  }
+  18% {
+    opacity: 1;
+    transform: translateX(0%) skewX(-14deg) scale(1);
+  }
+  82% {
+    opacity: 1;
+    transform: translateX(2%) skewX(-14deg) scale(1.01);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(18%) skewX(-14deg) scale(0.96);
+  }
+}
+
+.animate-anime-cutin {
+  animation: anime-cutin-slide 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }

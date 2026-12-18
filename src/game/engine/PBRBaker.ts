@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import {
+  enhanceAnimeCelMaterial,
+  enhanceAnimeSkinMaterial,
+  type AnimeShaderSkin,
+} from './AnimeShader';
 
 export interface PbrMaterialMaps {
   map: THREE.CanvasTexture;
@@ -144,34 +149,33 @@ export function applyCavityAoToAlbedo(
 }
 
 /**
- * Injects subtle Shadow Fight Arena Fresnel rim separation into any MeshStandard/PhysicalMaterial
- * so dark tactical suits (Black Panther, Widow, Winter Soldier, Venom, Doom) never look flat black,
- * without adding washed-out emissive bloom.
+ * Injects Guilty Gear / Dragon Ball FighterZ style 3-band anime cel-shading and sharp stylized rim light
+ * so every fighter silhouette pops cleanly against battleground backdrops.
  */
 export function enhanceHeroRimMaterial<T extends THREE.MeshStandardMaterial>(
   mat: T,
   rimColorHex: string,
-  rimIntensity = 0.24,
-  rimPower = 3.2,
+  rimIntensity = 0.28,
+  _rimPower = 3.2,
+  skinMode: AnimeShaderSkin = 'classic',
 ): T {
-  const rimCol = new THREE.Color(rimColorHex);
-  mat.customProgramCacheKey = () => `hero-rim-${rimColorHex}-${rimIntensity.toFixed(2)}`;
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uHeroRimColor = { value: rimCol };
-    shader.uniforms.uHeroRimStrength = { value: rimIntensity };
-    shader.uniforms.uHeroRimPower = { value: rimPower };
-    shader.fragmentShader =
-      `uniform vec3 uHeroRimColor;\nuniform float uHeroRimStrength;\nuniform float uHeroRimPower;\n` +
-      shader.fragmentShader.replace(
-        '#include <dithering_fragment>',
-        `
-        vec3 viewDirRim = normalize( vViewPosition );
-        float rimNdotV = clamp( 1.0 - max( dot( normalize( normal ), viewDirRim ), 0.0 ), 0.0, 1.0 );
-        float rimTerm = pow( rimNdotV, uHeroRimPower ) * uHeroRimStrength;
-        gl_FragColor.rgb += uHeroRimColor * rimTerm * ( 0.45 + 0.55 * clamp( normalize( normal ).y * 0.5 + 0.5, 0.0, 1.0 ) );
-        #include <dithering_fragment>
-        `,
-      );
-  };
-  return mat;
+  return enhanceAnimeCelMaterial(
+    mat,
+    rimColorHex,
+    Math.max(0.24, rimIntensity + 0.08),
+    '#1e1b4b',
+    skinMode,
+  );
 }
+
+/**
+ * Injects warm peach/crimson anime cel skin shading so exposed faces and muscles look crisp and hand-drawn.
+ */
+export function enhanceSubsurfaceSkinMaterial<T extends THREE.MeshStandardMaterial>(
+  mat: T,
+  sssHex = '#b8422b',
+  sssStrength = 0.28,
+): T {
+  return enhanceAnimeSkinMaterial(mat, sssHex, sssStrength);
+}
+

@@ -1,12 +1,14 @@
 export type GameScreen = 'title' | 'playing' | 'paused' | 'gameover';
 
-export type BattleMode = '1v1' | '3v3';
+export type BattleMode = '1v1' | '3v3' | 'arcade' | 'training';
 
-export type AIDifficulty = 'recruit' | 'heroic' | 'doomsday';
+export type AIDifficulty = 'beginner' | 'recruit' | 'heroic' | 'master' | 'legendary';
 
 export type GraphicsPreset = 'performance' | 'balanced' | 'ultra';
 
-export type ArenaId = 'citadel' | 'helicarrier' | 'bifrost';
+export type ArenaId = 'citadel' | 'helicarrier' | 'bifrost' | 'neo_sanctum';
+
+export type AnimeSkinVariant = 'classic' | 'awakened' | 'shadow_ink';
 
 export type FighterId =
   | 'iron_vanguard'
@@ -31,6 +33,36 @@ export type FighterId =
   | 'winter_soldier';
 
 export type FighterFaction = 'Avengers' | 'X-Men' | 'Cosmic' | 'Doomsday';
+
+export type PowerArchetype = 'tech' | 'cosmic' | 'mystic' | 'agile' | 'brute' | 'symbiote';
+
+export type ArmorZone = 'head' | 'chest' | 'limbs';
+
+export type ArmorProtection = 'none' | 'suit' | 'metal_armor';
+
+export type GroundPickupKind = 'stone_chunk' | 'steel_beam' | 'crystal_shard' | 'metal_crate';
+
+export type SpecialAbilityKind =
+  | 'repulsor_shield'
+  | 'thunder_cage'
+  | 'shield_ricochet'
+  | 'chaos_lift'
+  | 'gamma_slam'
+  | 'web_snare'
+  | 'vibranium_pulse'
+  | 'portal_ambush'
+  | 'binary_surge'
+  | 'widow_bite'
+  | 'phase_beam'
+  | 'berserk_slash'
+  | 'katana_blink'
+  | 'gravity_mine'
+  | 'latverian_trap'
+  | 'infinity_crush'
+  | 'illusion_swap'
+  | 'magnetic_crush'
+  | 'symbiote_bind'
+  | 'emp_bionic';
 
 export type EntranceStyle =
   | 'superhero_landing'
@@ -59,7 +91,10 @@ export type CombatState =
   | 'hitstun'
   | 'blockstun'
   | 'guard_break'
+  | 'stunned'
   | 'knockdown'
+  | 'groggy'
+  | 'finisher'
   | 'ko'
   | 'victory'
   | 'tag_out'
@@ -131,6 +166,11 @@ export interface FighterSpec {
   name: string;
   title: string;
   faction: FighterFaction;
+  powerArchetype: PowerArchetype;
+  armorZones: Record<ArmorZone, ArmorProtection>;
+  specialKind: SpecialAbilityKind;
+  finisherName: string;
+  finisherDesc: string;
   maxHp: number;
   maxGuard: number;
   walkSpeed: number;
@@ -182,6 +222,8 @@ export interface InputSnapshot {
   specialPressed: boolean;
   ultimatePressed: boolean;
   tagPressed: boolean;
+  pickupPressed: boolean;
+  finisherPressed: boolean;
 }
 
 export interface FighterRuntimeSnapshot {
@@ -199,6 +241,11 @@ export interface FighterRuntimeSnapshot {
   isInvulnerable: boolean;
   isFlying: boolean;
   canFly: boolean;
+  isStunned: boolean;
+  awakened: boolean;
+  skin: AnimeSkinVariant;
+  heldPickup: GroundPickupKind | null;
+  armorIntegrity: Record<ArmorZone, number>; // 0..100
   facing: number; // 1 or -1
   alive: boolean;
 }
@@ -213,6 +260,16 @@ export interface TeamMemberStatus {
   accent: string;
 }
 
+export interface AnimeCutInEvent {
+  id: number;
+  speaker: string;
+  title: string;
+  moveName: string;
+  portraitId: FighterId;
+  color: string;
+  side: 'p1' | 'p2';
+}
+
 export interface MatchHUDState {
   mode: BattleMode;
   round: number;
@@ -221,6 +278,14 @@ export interface MatchHUDState {
   p1Wins: number;
   p2Wins: number;
   bannerText: string | null;
+  dialogueLine: { speaker: string; text: string; side: 'p1' | 'p2' } | null;
+  nearbyPickupP1: GroundPickupKind | null;
+  finishWindowActive: boolean;
+  finishReadyForP1: boolean;
+  impactFlash: boolean;
+  cutInEvent: AnimeCutInEvent | null;
+  arcadeStage?: number;
+  arcadeTotalStages?: number;
   p1: FighterRuntimeSnapshot;
   p2: FighterRuntimeSnapshot;
   p1Team: TeamMemberStatus[];
@@ -256,7 +321,9 @@ export interface PlayerSaveData {
   totalKOs: number;
   highestCombo: number;
   arcadeClears: number;
+  totalParries: number;
   lastPlayedFighter: FighterId;
+  lastSkin: AnimeSkinVariant;
   lastArena: ArenaId;
   difficulty: AIDifficulty;
   touchScale: number; // 0.8..1.25
@@ -271,6 +338,10 @@ export interface MatchConfig {
   arenaId: ArenaId;
   p1Team: FighterId[];
   p2Team: FighterId[];
+  p1Skin?: AnimeSkinVariant;
+  p2Skin?: AnimeSkinVariant;
+  arcadeStage?: number;
+  arcadeTotalStages?: number;
 }
 
 export interface MatchResultSummary {
@@ -278,12 +349,25 @@ export interface MatchResultSummary {
   mode: BattleMode;
   maxCombo: number;
   kos: number;
+  parries: number;
+  grade: 'S+' | 'S' | 'A' | 'B';
   damageDealt: number;
   timeRemaining: number;
   winnerFighterId: FighterId;
+  arcadeStage?: number;
+  arcadeTotalStages?: number;
 }
 
-export type CombatPopupKind = 'hit' | 'heavy' | 'block' | 'break' | 'ultimate';
+export type CombatPopupKind =
+  | 'hit'
+  | 'heavy'
+  | 'block'
+  | 'parry'
+  | 'break'
+  | 'ultimate'
+  | 'finisher'
+  | 'bleed'
+  | 'awaken';
 
 export interface CombatPopupEvent {
   id: number;

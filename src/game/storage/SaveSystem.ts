@@ -1,4 +1,4 @@
-import type { ArenaId, FighterId, PlayerSaveData } from '../types';
+import type { AIDifficulty, AnimeSkinVariant, ArenaId, FighterId, PlayerSaveData } from '../types';
 
 const STORAGE_KEY = 'avengers_doomsday_save_v1';
 
@@ -25,7 +25,16 @@ const VALID_FIGHTERS = new Set<FighterId>([
   'winter_soldier',
 ]);
 
-const VALID_ARENAS = new Set<ArenaId>(['citadel', 'helicarrier', 'bifrost']);
+const VALID_ARENAS = new Set<ArenaId>(['citadel', 'helicarrier', 'bifrost', 'neo_sanctum']);
+const VALID_SKINS = new Set<AnimeSkinVariant>(['classic', 'awakened', 'shadow_ink']);
+
+const VALID_DIFFICULTIES = new Set<AIDifficulty>([
+  'beginner',
+  'recruit',
+  'heroic',
+  'master',
+  'legendary',
+]);
 
 export const DEFAULT_SAVE_DATA: PlayerSaveData = {
   totalMatches: 0,
@@ -33,7 +42,9 @@ export const DEFAULT_SAVE_DATA: PlayerSaveData = {
   totalKOs: 0,
   highestCombo: 0,
   arcadeClears: 0,
+  totalParries: 0,
   lastPlayedFighter: 'iron_vanguard',
+  lastSkin: 'classic',
   lastArena: 'citadel',
   difficulty: 'heroic',
   touchScale: 1.0,
@@ -58,7 +69,7 @@ export function loadSaveData(): PlayerSaveData {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return structuredClone(DEFAULT_SAVE_DATA);
-    const parsed = JSON.parse(raw) as Partial<PlayerSaveData>;
+    const parsed = JSON.parse(raw) as Partial<PlayerSaveData> & { difficulty?: string };
     const lastPlayedFighter =
       parsed.lastPlayedFighter && VALID_FIGHTERS.has(parsed.lastPlayedFighter)
         ? parsed.lastPlayedFighter
@@ -68,10 +79,25 @@ export function loadSaveData(): PlayerSaveData {
         ? parsed.lastArena
         : DEFAULT_SAVE_DATA.lastArena;
 
+    const rawDiff = parsed.difficulty as string | undefined;
+    let difficulty: AIDifficulty = DEFAULT_SAVE_DATA.difficulty;
+    if (rawDiff === 'doomsday') {
+      difficulty = 'legendary';
+    } else if (rawDiff && VALID_DIFFICULTIES.has(rawDiff as AIDifficulty)) {
+      difficulty = rawDiff as AIDifficulty;
+    }
+
+    const lastSkin =
+      parsed.lastSkin && VALID_SKINS.has(parsed.lastSkin)
+        ? parsed.lastSkin
+        : DEFAULT_SAVE_DATA.lastSkin;
+
     return {
       ...DEFAULT_SAVE_DATA,
       ...parsed,
+      difficulty,
       lastPlayedFighter,
+      lastSkin,
       lastArena,
       graphics: { ...DEFAULT_SAVE_DATA.graphics, ...(parsed.graphics ?? {}) },
       audio: { ...DEFAULT_SAVE_DATA.audio, ...(parsed.audio ?? {}) },

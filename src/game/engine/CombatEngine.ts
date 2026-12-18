@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { ARENAS, FIGHTERS } from '../roster';
+import { ARENAS, FIGHTERS, getMatchupAdvantage } from '../roster';
+import { generateNimRivalryLine, pickContextualDialogue, type DialogueBeat } from '../dialogue';
 import type {
+  AnimeCutInEvent,
+  AnimeSkinVariant,
   ArenaId,
+  ArmorZone,
   AttackId,
   BattleMode,
   CombatPopupEvent,
@@ -15,6 +15,7 @@ import type {
   FighterId,
   FighterSpec,
   GraphicsSettings,
+  GroundPickupKind,
   InputSnapshot,
   MatchConfig,
   MatchHUDState,
@@ -44,18 +45,28 @@ const _projScreen = new THREE.Vector3();
 interface FighterEntity {
   side: 'p1' | 'p2';
   spec: FighterSpec;
+  skin: AnimeSkinVariant;
   rig: FighterRig;
   hp: number;
   guard: number;
   meter: number;
   alive: boolean;
   isFlying: boolean;
+  awakened: boolean;
+  blockStartTime: number;
+  idleTime: number;
   pos: THREE.Vector3;
   vel: THREE.Vector3;
   facing: number;
   state: CombatState;
   stateTimer: number;
   invulnTimer: number;
+  stunTimer: number;
+  bleedTimer: number;
+  bleedDripTimer: number;
+  heldPickup: GroundPickupKind | null;
+  zoneArmor: Record<ArmorZone, number>;
+  zoneWounded: Record<ArmorZone, boolean>;
   comboCount: number;
   comboResetTimer: number;
   activeAttack: AttackId | null;
@@ -84,8 +95,6 @@ export class CombatEngine {
   private readonly portraits: Record<FighterId, string>;
 
   private envRT: THREE.WebGLRenderTarget | null = null;
-  private composer: EffectComposer | null = null;
-  private bloomPass: UnrealBloomPass | null = null;
   private arena: BuiltArena | null = null;
   private vfx: VFXPool | null = null;
   private shadowTex: THREE.CanvasTexture | null = null;
@@ -125,20 +134,41 @@ export class CombatEngine {
   private p1Wins = 0;
   private p2Wins = 0;
   private roundTimer = 99;
-  private roundPhase: 'intro' | 'fight' | 'ko_wait' | 'match_over' = 'intro';
+  private roundPhase:
+    | 'intro'
+    | 'fight'
+    | 'finish_him'
+    | 'finisher_anim'
+    | 'ko_wait'
+    | 'exit_anim'
+    | 'match_over' = 'intro';
   private phaseTimer = 1.2;
+  private finisherWinnerSide: 'p1' | 'p2' | null = null;
+  private finisherStep = 0;
+  private exitDuration = 2.35;
+  private exitWinnerSide: 'p1' | 'p2' = 'p1';
+  private exitEffectsFired = false;
   private introElapsed = 0;
-  private introDuration = 2.45;
+  private introDuration = 4.25;
   private p1IntroTriggered = false;
   private p2IntroTriggered = false;
+  private clashDialogueSpoken = false;
   private bannerText: string | null = null;
   private bannerClearTimer: number | null = null;
+  private dialogueLine: { speaker: string; text: string; side: 'p1' | 'p2' } | null = null;
+  private dialogueClearTimer: number | null = null;
+  private dialogueSeq = 0;
   private hitstopTimer = 0;
   private slowMoTimer = 0;
   private shakeIntensity = 0;
+  private impactFlashTimer = 0;
+  private cutInEvent: AnimeCutInEvent | null = null;
+  private cutInTimer = 0;
+  private cutInSeq = 1;
 
   private maxComboP1 = 0;
   private kosByP1 = 0;
+  private parriesByP1 = 0;
   private damageByP1 = 0;
 
   private inputProvider: () => InputSnapshot = () => ({
@@ -154,6 +184,8 @@ export class CombatEngine {
     specialPressed: false,
     ultimatePressed: false,
     tagPressed: false,
+    pickupPressed: false,
+    finisherPressed: false,
   });
 
   private frameId = 0;
@@ -239,10 +271,6 @@ export class CombatEngine {
       this.callbacks.onPortraitsUpdate?.(next);
     });
 
-    if (!this.isSoftwareGl) {
-      this.setupPostProcessing(width, height);
-    }
-
     window.addEventListener('resize', this.handleResize);
     this.loadShowcase('citadel', 'iron_vanguard', 'doctor_doomsday');
 
@@ -261,25 +289,6 @@ export class CombatEngine {
     return this.portraits;
   }
 
-  private setupPostProcessing(width: number, height: number): void {
-    const composer = new EffectComposer(this.renderer);
-    const renderPass = new RenderPass(this.scene, this.camera);
-    const bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(width, height),
-      this.graphics.preset === 'ultra' ? 0.08 : 0.05,
-      0.18,
-      1.8,
-    );
-    const outputPass = new OutputPass();
-    composer.addPass(renderPass);
-    composer.addPass(bloomPass);
-    composer.addPass(outputPass);
-    composer.setPixelRatio(Math.max(0.75, Math.min(this.currentDprScale, this.getMaxTargetDpr())));
-    composer.setSize(width, height);
-    this.composer = composer;
-    this.bloomPass = bloomPass;
-  }
-
   public setInputProvider(provider: () => InputSnapshot): void {
     this.inputProvider = provider;
   }
@@ -289,11 +298,6 @@ export class CombatEngine {
     this.nimSettings = { ...nim };
     this.currentDprScale = this.getMaxTargetDpr();
     this.applyGraphicsToRenderer();
-    if (this.bloomPass) {
-      this.bloomPass.strength = graphics.preset === 'ultra' ? 0.08 : 0.05;
-      this.bloomPass.radius = 0.18;
-      this.bloomPass.threshold = 1.8;
-    }
     if (this.arena) {
       this.arena.setShadowQuality(graphics.preset, this.isSoftwareGl);
     }
@@ -322,7 +326,6 @@ export class CombatEngine {
     }
     const dpr = Math.max(0.75, Math.min(this.currentDprScale, this.getMaxTargetDpr()));
     this.renderer.setPixelRatio(dpr);
-    this.composer?.setPixelRatio(dpr);
     this.renderer.shadowMap.enabled = this.graphics.preset !== 'performance';
   }
 
@@ -333,19 +336,68 @@ export class CombatEngine {
     }
   }
 
+  private clearDialogueTimer(): void {
+    if (this.dialogueClearTimer !== null) {
+      window.clearTimeout(this.dialogueClearTimer);
+      this.dialogueClearTimer = null;
+    }
+  }
+
+  private setContextualDialogue(
+    speaker: FighterEntity,
+    opponent: FighterEntity,
+    beat: DialogueBeat,
+    holdMs = 3400,
+  ): void {
+    this.clearDialogueTimer();
+    const seq = ++this.dialogueSeq;
+    const fallback = pickContextualDialogue(speaker.spec, opponent.spec, beat);
+    this.dialogueLine = { speaker: speaker.spec.name, text: fallback, side: speaker.side };
+
+    if (this.nimSettings.enabled && this.nimSettings.apiKey.trim().length > 0) {
+      void generateNimRivalryLine(speaker.spec, opponent.spec, beat, this.nimSettings).then(
+        (aiLine) => {
+          if (aiLine && !this.disposed && this.dialogueSeq === seq && this.dialogueLine) {
+            this.dialogueLine = { ...this.dialogueLine, text: aiLine };
+            this.emitHud(null, true);
+          }
+        },
+      );
+    }
+
+    this.dialogueClearTimer = window.setTimeout(() => {
+      this.dialogueClearTimer = null;
+      if (this.dialogueSeq === seq) {
+        this.dialogueLine = null;
+      }
+    }, holdMs);
+  }
+
   public setPaused(paused: boolean): void {
     this.paused = paused;
   }
 
-  public loadShowcase(arenaId: ArenaId, p1Id: FighterId, p2Id: FighterId): void {
+  public loadShowcase(
+    arenaId: ArenaId,
+    p1Id: FighterId,
+    p2Id: FighterId,
+    p1Skin: AnimeSkinVariant = 'classic',
+    p2Skin: AnimeSkinVariant = 'classic',
+  ): void {
     this.clearBannerTimer();
+    this.clearDialogueTimer();
+    this.dialogueLine = null;
+    this.impactFlashTimer = 0;
+    this.cutInEvent = null;
+    this.cutInTimer = 0;
     this.showcaseMode = true;
     this.paused = false;
     this.slowMoTimer = 0;
+    this.vfx?.clearMatchPersistentEffects();
     this.clearTeamsAndArena();
     this.buildArenaScene(arenaId);
-    this.p1Team = [this.createFighter('p1', p1Id, -2.6, 0, 1)];
-    this.p2Team = [this.createFighter('p2', p2Id, 2.6, 0, -1)];
+    this.p1Team = [this.createFighter('p1', p1Id, -2.6, 0, 1, true, p1Skin)];
+    this.p2Team = [this.createFighter('p2', p2Id, 2.6, 0, -1, true, p2Skin)];
     this.p1ActiveIdx = 0;
     this.p2ActiveIdx = 0;
     this.bannerText = null;
@@ -353,9 +405,14 @@ export class CombatEngine {
 
   public startMatch(config: MatchConfig): void {
     this.clearBannerTimer();
+    this.clearDialogueTimer();
+    this.dialogueLine = null;
     this.showcaseMode = false;
     this.paused = false;
     this.slowMoTimer = 0;
+    this.impactFlashTimer = 0;
+    this.cutInEvent = null;
+    this.cutInTimer = 0;
     this.lastHudSig = '';
     this.matchConfig = {
       ...config,
@@ -368,17 +425,25 @@ export class CombatEngine {
     this.p2Wins = 0;
     this.maxComboP1 = 0;
     this.kosByP1 = 0;
+    this.parriesByP1 = 0;
     this.damageByP1 = 0;
+    this.clashDialogueSpoken = false;
+    this.finisherWinnerSide = null;
+    this.finisherStep = 0;
+    this.exitEffectsFired = false;
     this.ai.reset();
+    this.vfx?.clearMatchPersistentEffects();
 
     this.clearTeamsAndArena();
     this.buildArenaScene(config.arenaId);
 
+    const p1Skin = config.p1Skin ?? 'classic';
+    const p2Skin = config.p2Skin ?? 'classic';
     this.p1Team = config.p1Team.map((id, idx) =>
-      this.createFighter('p1', id, -3.5, 0, 1, idx === 0),
+      this.createFighter('p1', id, -3.5, 0, 1, idx === 0, p1Skin),
     );
     this.p2Team = config.p2Team.map((id, idx) =>
-      this.createFighter('p2', id, 3.5, 0, -1, idx === 0),
+      this.createFighter('p2', id, 3.5, 0, -1, idx === 0, p2Skin),
     );
     this.p1ActiveIdx = 0;
     this.p2ActiveIdx = 0;
@@ -391,6 +456,9 @@ export class CombatEngine {
     this.clearBannerTimer();
     this.roundTimer = 99;
     this.roundPhase = 'intro';
+    this.finisherWinnerSide = null;
+    this.finisherStep = 0;
+    this.exitEffectsFired = false;
     this.slowMoTimer = 0;
     this.vfx?.clearProjectiles();
     this.tagCooldownP1 = 0;
@@ -398,6 +466,8 @@ export class CombatEngine {
 
     const p1 = this.p1Team[this.p1ActiveIdx];
     const p2 = this.p2Team[this.p2ActiveIdx];
+    p1.rig.clearAuraProps();
+    p2.rig.clearAuraProps();
 
     if (this.mode === '1v1') {
       this.resetFighterForRound(p1, -3.5, 1);
@@ -407,15 +477,28 @@ export class CombatEngine {
       this.resetFighterPosition(p2, 3.5, -1);
     }
 
-    if (this.round === 1) {
+    if (this.mode === 'training') {
+      this.introElapsed = this.introDuration;
+      this.phaseTimer = 0.85;
+      this.p1IntroTriggered = true;
+      this.p2IntroTriggered = true;
+      p1.meter = 100;
+      p2.meter = 100;
+      this.bannerText = 'TRAINING DOJO — PRACTICE!';
+    } else if (this.round === 1) {
       this.introElapsed = 0;
-      this.introDuration = 2.45;
+      this.introDuration = 4.25;
       this.phaseTimer = this.introDuration;
       this.p1IntroTriggered = false;
       this.p2IntroTriggered = false;
+      this.clashDialogueSpoken = false;
       this.setupFighterEntrance(p1, -3.5, 1);
       this.setupFighterEntrance(p2, 3.5, -1);
-      this.bannerText = `${p1.spec.name}: "${p1.spec.entranceLine}"`;
+      p2.rig.rootGroup.visible = false;
+      this.camPosCurrent.set(p1.pos.x * 0.88, 1.65 + Math.max(0, p1.pos.y) * 0.72, 7.6 + Math.max(0, p1.pos.y) * 0.65);
+      this.camLookCurrent.set(p1.pos.x, 1.08 + Math.max(0, p1.pos.y) * 0.7, 0);
+      this.bannerText = `${p1.spec.name} ENTERS`;
+      this.setContextualDialogue(p1, p2, 'intro', 2100);
     } else {
       this.introElapsed = 0;
       this.introDuration = 1.15;
@@ -427,37 +510,83 @@ export class CombatEngine {
   }
 
   private setupFighterEntrance(f: FighterEntity, targetX: number, facing: number): void {
-    const style = f.spec.entranceStyle;
+    const id = f.spec.id;
     f.facing = facing;
     f.state = 'entrance';
-    f.isFlying = f.spec.canFly && style === 'hex_descend';
-    if (
-      style === 'superhero_landing' ||
-      style === 'bifrost_drop' ||
-      style === 'photon_dive' ||
-      style === 'meteor_slam'
-    ) {
-      f.pos.set(targetX, 3.6, 0);
-    } else if (style === 'hex_descend') {
-      f.pos.set(targetX, 2.7, 0);
-    } else if (style === 'web_swing') {
-      f.pos.set(f.side === 'p1' ? -9.6 : 9.6, 3.2, 0);
-    } else if (style === 'portal_step' || style === 'illusion_reveal') {
-      f.pos.set(f.side === 'p1' ? -5.0 : 5.0, 0, 0);
+    f.isFlying = f.spec.canFly && (
+      id === 'doctor_doomsday' ||
+      id === 'scarlet_mystic' ||
+      id === 'captain_marvel' ||
+      id === 'vision' ||
+      id === 'magneto'
+    );
+
+    if (id === 'doctor_doomsday') {
+      f.pos.set(targetX, 4.9, 0);
+    } else if (id === 'spider_man') {
+      f.pos.set(f.side === 'p1' ? -11.4 : 11.4, 4.6, 0);
+    } else if (id === 'thunderclad') {
+      f.pos.set(targetX, 6.0, 0);
+    } else if (id === 'hulk') {
+      f.pos.set(f.side === 'p1' ? -10.2 : 10.2, 5.2, 0);
+    } else if (id === 'captain_marvel') {
+      f.pos.set(targetX - facing * 3.8, 5.4, 0);
+    } else if (id === 'star_lord') {
+      f.pos.set(f.side === 'p1' ? -9.6 : 9.6, 3.6, 0);
+    } else if (id === 'venom') {
+      f.pos.set(targetX, 5.0, 0);
+    } else if (id === 'black_widow') {
+      f.pos.set(targetX - facing * 0.9, 4.6, 0);
+    } else if (id === 'scarlet_mystic' || id === 'magneto') {
+      f.pos.set(targetX, 3.2, 0);
+    } else if (id === 'vision') {
+      f.pos.set(targetX, -0.75, 0);
+    } else if (id === 'doctor_strange' || id === 'thanos') {
+      f.pos.set(targetX - facing * 1.85, 0, 0);
+    } else if (id === 'loki') {
+      f.pos.set(targetX, 0, 0);
+    } else if (id === 'black_panther' || id === 'wolverine') {
+      f.pos.set(f.side === 'p1' ? -9.2 : 9.2, 2.5, 0);
+    } else if (id === 'iron_vanguard' || id === 'vibra_sentinel' || id === 'deadpool') {
+      f.pos.set(targetX - facing * 1.75, 0, 0);
     } else {
-      f.pos.set(f.side === 'p1' ? -8.6 : 8.6, 0.35, 0);
+      f.pos.set(f.side === 'p1' ? -8.4 : 8.4, 0.35, 0);
     }
+
     f.vel.set(0, 0, 0);
     f.rig.rootGroup.position.copy(f.pos);
+    f.rig.setEntranceProgress(0, this.elapsedTotal);
     f.rig.setAnimationState('entrance', null, 1, 'rightHand', f.isFlying);
+  }
+
+  private initZoneArmor(spec: FighterSpec): Record<ArmorZone, number> {
+    const val = (p: FighterSpec['armorZones'][ArmorZone]) =>
+      p === 'metal_armor' ? 100 : p === 'suit' ? 65 : 0;
+    return {
+      head: val(spec.armorZones.head),
+      chest: val(spec.armorZones.chest),
+      limbs: val(spec.armorZones.limbs),
+    };
   }
 
   private resetFighterForRound(f: FighterEntity, x: number, facing: number): void {
     f.hp = f.spec.maxHp;
     f.guard = f.spec.maxGuard;
     f.alive = true;
+    f.awakened = false;
+    f.blockStartTime = -10;
+    f.idleTime = 0;
     f.comboCount = 0;
     f.comboResetTimer = 0;
+    f.stunTimer = 0;
+    f.bleedTimer = 0;
+    f.bleedDripTimer = 0;
+    f.heldPickup = null;
+    f.zoneArmor = this.initZoneArmor(f.spec);
+    f.zoneWounded = { head: false, chest: false, limbs: false };
+    f.rig.resetBattleDamage();
+    f.rig.setRestraintVisual(null);
+    f.rig.setHeldPickup(null);
     this.resetFighterPosition(f, x, facing);
   }
 
@@ -469,11 +598,13 @@ export class CombatEngine {
     f.state = 'idle';
     f.stateTimer = 0;
     f.invulnTimer = 0;
+    f.stunTimer = 0;
     f.activeAttack = null;
     f.attackElapsed = 0;
     f.attackHitConfirmed = false;
     f.projectileFired = false;
     f.bufferedAttack = null;
+    f.rig.setRestraintVisual(null);
     f.rig.rootGroup.position.copy(f.pos);
     f.rig.rootGroup.visible = true;
     f.rig.setAnimationState('idle', null);
@@ -486,9 +617,10 @@ export class CombatEngine {
     z: number,
     facing: number,
     visible = true,
+    skin: AnimeSkinVariant = 'classic',
   ): FighterEntity {
     const spec = FIGHTERS[id];
-    const rig = new FighterRig(spec, this.shadowTex!);
+    const rig = new FighterRig(spec, this.shadowTex!, skin);
     rig.rootGroup.position.set(x, 0, z);
     rig.rootGroup.visible = visible;
     this.scene.add(rig.rootGroup);
@@ -496,18 +628,28 @@ export class CombatEngine {
     return {
       side,
       spec,
+      skin,
       rig,
       hp: spec.maxHp,
       guard: spec.maxGuard,
       meter: 25,
       alive: true,
       isFlying: false,
+      awakened: false,
+      blockStartTime: -10,
+      idleTime: 0,
       pos: new THREE.Vector3(x, 0, z),
       vel: new THREE.Vector3(),
       facing,
       state: 'idle',
       stateTimer: 0,
       invulnTimer: 0,
+      stunTimer: 0,
+      bleedTimer: 0,
+      bleedDripTimer: 0,
+      heldPickup: null,
+      zoneArmor: this.initZoneArmor(spec),
+      zoneWounded: { head: false, chest: false, limbs: false },
       comboCount: 0,
       comboResetTimer: 0,
       activeAttack: null,
@@ -550,8 +692,6 @@ export class CombatEngine {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
-    this.composer?.setSize(width, height);
-    this.bloomPass?.setSize(width, height);
   };
 
   private startLoop(): void {
@@ -602,11 +742,9 @@ export class CombatEngine {
           if (avgMs > 19.5 && this.currentDprScale > 0.78) {
             this.currentDprScale = Math.max(0.75, this.currentDprScale - 0.15);
             this.renderer.setPixelRatio(this.currentDprScale);
-            this.composer?.setPixelRatio(this.currentDprScale);
           } else if (avgMs < 14.5 && this.currentDprScale < maxDpr) {
             this.currentDprScale = Math.min(maxDpr, this.currentDprScale + 0.1);
             this.renderer.setPixelRatio(this.currentDprScale);
-            this.composer?.setPixelRatio(this.currentDprScale);
           }
         }
       }
@@ -615,11 +753,7 @@ export class CombatEngine {
         this.stepSimulation(dt);
       }
 
-      if (this.composer && this.graphics.preset !== 'performance') {
-        this.composer.render();
-      } else {
-        this.renderer.render(this.scene, this.camera);
-      }
+      this.renderer.render(this.scene, this.camera);
 
       if (this.isSoftwareGl) {
         afterDraw(() => tick());
@@ -636,6 +770,16 @@ export class CombatEngine {
   }
 
   private stepSimulation(rawDt: number): void {
+    if (this.impactFlashTimer > 0) {
+      this.impactFlashTimer = Math.max(0, this.impactFlashTimer - rawDt);
+    }
+    if (this.cutInTimer > 0) {
+      this.cutInTimer = Math.max(0, this.cutInTimer - rawDt);
+      if (this.cutInTimer <= 0) {
+        this.cutInEvent = null;
+      }
+    }
+
     let simDt = rawDt;
     if (this.slowMoTimer > 0) {
       this.slowMoTimer = Math.max(0, this.slowMoTimer - rawDt);
@@ -654,6 +798,7 @@ export class CombatEngine {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - rawDt);
       this.updateCamera(rawDt);
       this.vfx?.update(rawDt * 0.25);
+      this.emitHud();
       return;
     }
 
@@ -672,10 +817,21 @@ export class CombatEngine {
     if (this.roundPhase === 'intro') {
       this.stepIntro(rawDt, simDt, p1, p2);
     } else if (this.roundPhase === 'fight') {
-      this.roundTimer = Math.max(0, this.roundTimer - simDt);
+      if (this.mode === 'training') {
+        this.roundTimer = 99;
+        for (const f of [p1, p2]) {
+          if (f.idleTime > 2.0 && f.hp < f.spec.maxHp) {
+            f.hp = Math.min(f.spec.maxHp, f.hp + 260 * simDt);
+          }
+          f.meter = Math.min(100, f.meter + 14 * simDt);
+        }
+      } else {
+        this.roundTimer = Math.max(0, this.roundTimer - simDt);
+      }
 
       const p1Input = this.inputProvider();
       const nearestProjDist = this.getNearestIncomingProjectileDist(p2);
+      const p2NearbyPickup = this.arena?.findNearestPickup(p2.pos.x, 1.75) ?? null;
       const p2Input = this.ai.computeInput(
         simDt,
         this.matchConfig.difficulty,
@@ -700,6 +856,10 @@ export class CombatEngine {
           tagCooldown: this.tagCooldownP2,
           is3v3: this.mode === '3v3',
           weaponStyle: p2.spec.weapon,
+          nearbyPickup: p2NearbyPickup,
+          hasHeldPickup: p2.heldPickup !== null,
+          finishWindowActive: false,
+          aiCanFinish: false,
         },
         this.nimSettings,
       );
@@ -723,9 +883,85 @@ export class CombatEngine {
       this.resolveAttackHitboxes(activeP2, activeP1);
       this.resolveProjectiles(activeP1, activeP2);
 
-      if (!activeP1.alive || !activeP2.alive || this.roundTimer <= 0) {
+      // Mid-match contextual rivalry banter once an active fighter drops under 60% HP
+      if (
+        !this.clashDialogueSpoken &&
+        this.roundPhase === 'fight' &&
+        (activeP1.hp / activeP1.spec.maxHp < 0.6 || activeP2.hp / activeP2.spec.maxHp < 0.6)
+      ) {
+        this.clashDialogueSpoken = true;
+        const speaker = activeP1.hp / activeP1.spec.maxHp >= activeP2.hp / activeP2.spec.maxHp ? activeP1 : activeP2;
+        const opp = speaker === activeP1 ? activeP2 : activeP1;
+        this.setContextualDialogue(speaker, opp, 'clash', 3200);
+      }
+
+      if (
+        this.roundPhase === 'fight' &&
+        (!activeP1.alive || !activeP2.alive || this.roundTimer <= 0)
+      ) {
         this.handleCombatKnockoutOrTimeout(activeP1, activeP2);
       }
+    } else if (this.roundPhase === 'finish_him') {
+      this.phaseTimer -= rawDt;
+      const winner = this.finisherWinnerSide === 'p2' ? p2 : p1;
+      const victim = winner === p1 ? p2 : p1;
+      victim.state = 'groggy';
+      victim.vel.x *= Math.pow(0.04, simDt);
+      winner.state = 'idle';
+      winner.vel.x *= Math.pow(0.04, simDt);
+
+      const p1Input = this.inputProvider();
+      const p2Input = this.ai.computeInput(
+        simDt,
+        this.matchConfig.difficulty,
+        {
+          distance: Math.abs(p1.pos.x - p2.pos.x),
+          dx: p1.pos.x - p2.pos.x,
+          dz: 0,
+          selfHpRatio: p2.hp / p2.spec.maxHp,
+          selfGuardRatio: p2.guard / p2.spec.maxGuard,
+          selfMeter: p2.meter,
+          selfState: p2.state,
+          selfCanFly: p2.spec.canFly,
+          selfIsFlying: p2.isFlying,
+          selfY: p2.pos.y,
+          opponentY: p1.pos.y,
+          opponentIsFlying: p1.isFlying,
+          opponentState: p1.state,
+          opponentAttacking: false,
+          incomingProjectileDist: -1,
+          canTag: false,
+          tagCooldown: 9,
+          is3v3: this.mode === '3v3',
+          weaponStyle: p2.spec.weapon,
+          nearbyPickup: null,
+          hasHeldPickup: p2.heldPickup !== null,
+          finishWindowActive: true,
+          aiCanFinish: this.finisherWinnerSide === 'p2',
+        },
+        this.nimSettings,
+      );
+
+      this.stepFighterPhysicsOnly(winner, simDt);
+      this.stepFighterPhysicsOnly(victim, simDt);
+      this.stepFighterRigOnly(winner, victim, simDt);
+      this.stepFighterRigOnly(victim, winner, simDt);
+
+      if (
+        (this.finisherWinnerSide === 'p1' && p1Input.finisherPressed) ||
+        (this.finisherWinnerSide === 'p2' && p2Input.finisherPressed)
+      ) {
+        this.startFinisherSequence(winner, victim);
+      } else if (this.phaseTimer <= 0) {
+        victim.hp = 0;
+        victim.alive = false;
+        victim.state = 'ko';
+        if (winner.side === 'p1') this.kosByP1++;
+        this.sound.playKO();
+        this.finalizeKnockoutBanner(p1, p2);
+      }
+    } else if (this.roundPhase === 'finisher_anim') {
+      this.stepFinisherSequence(rawDt, simDt, p1, p2);
     } else if (this.roundPhase === 'ko_wait') {
       this.phaseTimer -= rawDt;
       this.stepFighterPhysicsOnly(p1, simDt);
@@ -736,6 +972,8 @@ export class CombatEngine {
       if (this.phaseTimer <= 0) {
         this.advanceAfterKo(p1, p2);
       }
+    } else if (this.roundPhase === 'exit_anim') {
+      this.stepExitAnim(rawDt, simDt, p1, p2);
     } else if (this.roundPhase === 'match_over') {
       this.stepFighterRigOnly(p1, p2, simDt);
       this.stepFighterRigOnly(p2, p1, simDt);
@@ -763,22 +1001,39 @@ export class CombatEngine {
         -3.5,
       );
 
-      const p2LocalT = this.introElapsed - 0.95;
-      if (p2LocalT >= 0 && !this.p2IntroTriggered && this.introElapsed < 1.95) {
-        this.bannerText = `${p2.spec.name}: "${p2.spec.entranceLine}"`;
+      const p2LocalT = this.introElapsed - 1.9;
+      if (p2LocalT >= 0 && !this.p2IntroTriggered && this.introElapsed < 3.75) {
+        this.bannerText = `${p2.spec.name} ENTERS`;
+        this.setContextualDialogue(p2, p1, 'intro', 2100);
       }
-      this.p2IntroTriggered = this.advanceEntranceFighter(
-        p2,
-        p2LocalT,
-        this.p2IntroTriggered,
-        3.5,
-      );
+      if (p2LocalT >= 0) {
+        this.p2IntroTriggered = this.advanceEntranceFighter(
+          p2,
+          p2LocalT,
+          this.p2IntroTriggered,
+          3.5,
+        );
+      } else {
+        p2.rig.rootGroup.visible = false;
+      }
 
-      if (this.phaseTimer <= 0.45) {
+      if (this.introElapsed >= 3.8) {
+        this.bannerText = 'FIGHT!';
+        if (!this.clashDialogueSpoken) {
+          this.clashDialogueSpoken = true;
+        }
+      }
+
+      this.stepFighterRigOnly(p1, p2, simDt);
+      if (p2LocalT >= 0) {
+        this.stepFighterRigOnly(p2, p1, simDt);
+      }
+    } else {
+      if (this.phaseTimer <= 0.35) {
         this.bannerText = 'FIGHT!';
       }
-    } else if (this.phaseTimer <= 0.35) {
-      this.bannerText = 'FIGHT!';
+      this.stepFighterRigOnly(p1, p2, simDt);
+      this.stepFighterRigOnly(p2, p1, simDt);
     }
 
     if (this.phaseTimer <= 0) {
@@ -786,12 +1041,11 @@ export class CombatEngine {
       this.bannerText = null;
       p1.rig.rootGroup.visible = true;
       p2.rig.rootGroup.visible = true;
+      p1.rig.clearAuraProps();
+      p2.rig.clearAuraProps();
       if (p1.state === 'entrance') p1.state = p1.isFlying ? 'jump' : 'idle';
       if (p2.state === 'entrance') p2.state = p2.isFlying ? 'jump' : 'idle';
     }
-
-    this.stepFighterRigOnly(p1, p2, simDt);
-    this.stepFighterRigOnly(p2, p1, simDt);
   }
 
   private advanceEntranceFighter(
@@ -800,94 +1054,263 @@ export class CombatEngine {
     triggered: boolean,
     targetX: number,
   ): boolean {
-    const style = f.spec.entranceStyle;
-    const isPortal = style === 'portal_step' || style === 'illusion_reveal';
+    if (localT < 0) return triggered;
 
-    if (localT < 0) {
-      if (isPortal) {
-        f.rig.rootGroup.visible = false;
-      }
-      return triggered;
-    }
+    const id = f.spec.id;
+    const facing = f.facing;
+    const isPortalHide = (id === 'doctor_strange' || id === 'thanos' || id === 'loki') && localT < 0.08;
+    f.rig.rootGroup.visible = !isPortalHide;
 
-    f.rig.rootGroup.visible = true;
-    const progress = THREE.MathUtils.clamp(localT / 0.56, 0, 1);
+    const progress = THREE.MathUtils.clamp(localT / 1.75, 0, 1);
     const easeOut = 1 - Math.pow(1 - progress, 3);
-    const startX = f.side === 'p1' ? -8.6 : 8.6;
-    const portalX = f.side === 'p1' ? -5.0 : 5.0;
-    const finalY = style === 'hex_descend' && f.spec.canFly ? 0.72 : 0;
+    const moveT = THREE.MathUtils.clamp(localT / 1.25, 0, 1);
+    const moveEase = 1 - Math.pow(1 - moveT, 3);
+    const hoverFinalY = f.isFlying ? 0.72 : 0;
 
-    if (
-      style === 'superhero_landing' ||
-      style === 'bifrost_drop' ||
-      style === 'photon_dive' ||
-      style === 'meteor_slam'
-    ) {
-      f.pos.set(targetX, THREE.MathUtils.lerp(3.6, 0, Math.min(1, progress * 1.25)), 0);
-    } else if (style === 'hex_descend') {
-      f.pos.set(targetX, THREE.MathUtils.lerp(2.7, finalY, easeOut), 0);
-    } else if (style === 'web_swing') {
-      const swingStart = f.side === 'p1' ? -9.6 : 9.6;
-      const arc = Math.sin(progress * Math.PI) * 0.9;
+    if (id === 'iron_vanguard') {
+      // Steps forward in dark Stark undersuit as Mark-85 nanotech armor pieces fly onto him
+      f.pos.set(THREE.MathUtils.lerp(targetX - facing * 1.75, targetX, moveEase), 0, 0);
+    } else if (id === 'doctor_doomsday') {
+      // Floats imperiously down from the sky while horned Doombots materialize, bow & vanish
+      f.pos.set(targetX, THREE.MathUtils.lerp(3.65, hoverFinalY, easeOut), 0);
+    } else if (id === 'spider_man') {
+      // Sweeps down along a taut 3D web pendulum into signature crouch
+      const swingStart = f.side === 'p1' ? -8.4 : 8.4;
+      const swingT = THREE.MathUtils.clamp(localT / 1.15, 0, 1);
+      const sEase = 1 - Math.pow(1 - swingT, 2.5);
+      const arc = Math.sin(swingT * Math.PI) * 0.65;
       f.pos.set(
-        THREE.MathUtils.lerp(swingStart, targetX, easeOut),
-        THREE.MathUtils.lerp(3.2, 0, easeOut) + arc * (1 - progress),
+        THREE.MathUtils.lerp(swingStart, targetX, sEase),
+        THREE.MathUtils.lerp(2.65, 0, sEase) - arc * 0.25,
         0,
       );
-    } else if (isPortal) {
-      f.pos.set(THREE.MathUtils.lerp(portalX, targetX, easeOut), 0, 0);
+      if (f.pos.y < 0) f.pos.y = 0;
+    } else if (id === 'thunderclad') {
+      // Bifrost skyfall crash slam
+      const slamT = THREE.MathUtils.clamp(localT / 0.62, 0, 1);
+      f.pos.set(targetX, THREE.MathUtils.lerp(6.0, 0, slamT * slamT), 0);
+    } else if (id === 'vibra_sentinel') {
+      // Strides forward catching Vibranium shield mid-air
+      f.pos.set(THREE.MathUtils.lerp(targetX - facing * 1.75, targetX, moveEase), 0, 0);
+    } else if (id === 'scarlet_mystic' || id === 'magneto') {
+      // Levitating descent framed by Chaos mandalas or orbiting steel girders
+      f.pos.set(targetX, THREE.MathUtils.lerp(3.2, hoverFinalY, easeOut), 0);
+    } else if (id === 'hulk') {
+      // Massive parabolic meteor leap into shattering boulder crater
+      const leapT = THREE.MathUtils.clamp(localT / 0.68, 0, 1);
+      const startX = f.side === 'p1' ? -10.2 : 10.2;
+      f.pos.set(THREE.MathUtils.lerp(startX, targetX, leapT), THREE.MathUtils.lerp(5.2, 0, leapT * leapT), 0);
+    } else if (id === 'black_panther' || id === 'wolverine') {
+      // Feral acrobatic pounce into crouch / claw unsheathe
+      const pounceT = THREE.MathUtils.clamp(localT / 0.85, 0, 1);
+      const startX = f.side === 'p1' ? -9.2 : 9.2;
+      f.pos.set(
+        THREE.MathUtils.lerp(startX, targetX, 1 - Math.pow(1 - pounceT, 2)),
+        THREE.MathUtils.lerp(2.5, 0, pounceT) + Math.sin(pounceT * Math.PI) * 0.9,
+        0,
+      );
+    } else if (id === 'doctor_strange' || id === 'thanos') {
+      // Steps out of golden Sling-Ring / Space-Stone portal
+      f.pos.set(THREE.MathUtils.lerp(targetX - facing * 1.85, targetX, moveEase), 0, 0);
+    } else if (id === 'captain_marvel') {
+      // Diagonal binary photon comet dive
+      const diveT = THREE.MathUtils.clamp(localT / 0.88, 0, 1);
+      f.pos.set(
+        THREE.MathUtils.lerp(targetX - facing * 3.8, targetX, 1 - Math.pow(1 - diveT, 2.6)),
+        THREE.MathUtils.lerp(5.4, hoverFinalY, diveT),
+        0,
+      );
+    } else if (id === 'black_widow') {
+      // Drops down cyan grapple cable into low roll
+      const dropT = THREE.MathUtils.clamp(localT / 0.88, 0, 1);
+      f.pos.set(
+        THREE.MathUtils.lerp(targetX - facing * 0.9, targetX, dropT),
+        THREE.MathUtils.lerp(4.6, 0, dropT),
+        0,
+      );
+    } else if (id === 'vision') {
+      // Phases vertically upward through the arena stone floor into serene hover
+      f.pos.set(targetX, THREE.MathUtils.lerp(-0.75, hoverFinalY, easeOut), 0);
+    } else if (id === 'deadpool') {
+      // Casual fifth-wall strut toward duel spot
+      f.pos.set(THREE.MathUtils.lerp(targetX - facing * 1.75, targetX, moveEase), 0, 0);
+    } else if (id === 'star_lord') {
+      // Diagonal rocket-boot glide
+      const glideT = THREE.MathUtils.clamp(localT / 1.05, 0, 1);
+      const startX = f.side === 'p1' ? -9.6 : 9.6;
+      f.pos.set(
+        THREE.MathUtils.lerp(startX, targetX, 1 - Math.pow(1 - glideT, 2.4)),
+        THREE.MathUtils.lerp(3.6, 0, glideT),
+        0,
+      );
+    } else if (id === 'loki') {
+      // Emerald illusion coalesce in place
+      f.pos.set(targetX, 0, 0);
+    } else if (id === 'venom') {
+      // Ceiling drop slam with symbiote tendrils
+      const dropT = THREE.MathUtils.clamp(localT / 0.65, 0, 1);
+      f.pos.set(targetX, THREE.MathUtils.lerp(5.0, 0, dropT * dropT), 0);
     } else {
-      const hop = Math.sin(progress * Math.PI) * (style === 'acrobat_flip' ? 1.85 : 1.15);
-      f.pos.set(THREE.MathUtils.lerp(startX, targetX, easeOut), hop, 0);
+      // Winter Soldier tactical sprint & EMP fist punch
+      const sprintT = THREE.MathUtils.clamp(localT / 0.9, 0, 1);
+      const startX = f.side === 'p1' ? -8.4 : 8.4;
+      f.pos.set(THREE.MathUtils.lerp(startX, targetX, 1 - Math.pow(1 - sprintT, 3)), Math.sin(sprintT * Math.PI) * 0.65, 0);
     }
 
     f.rig.rootGroup.position.copy(f.pos);
+    f.rig.setEntranceProgress(progress, this.elapsedTotal);
 
-    const triggerAt = isPortal ? 0.05 : style === 'hex_descend' ? 0.12 : 0.42;
+    const triggerAt =
+      id === 'doctor_strange' || id === 'thanos' || id === 'loki'
+        ? 0.1
+        : id === 'doctor_doomsday'
+          ? 0.18
+          : id === 'iron_vanguard'
+            ? 0.85
+            : 0.55;
+
     if (!triggered && localT >= triggerAt) {
       triggered = true;
-      this.sound.playEntrance(style);
+      this.sound.playEntrance(f.spec.entranceStyle);
       const fxColor = f.spec.palette.emissive;
 
-      if (style === 'bifrost_drop') {
+      if (id === 'thunderclad') {
         _vecA.set(targetX, 0.05, 0);
-        this.vfx?.spawnLightningStrike(_vecA, fxColor, 1.35);
-        this.shakeIntensity = 0.28;
-      } else if (isPortal) {
-        _vecA.set(portalX + f.facing * 0.4, 1.25, 0);
+        this.vfx?.spawnLightningStrike(_vecA, fxColor, 1.45);
+        this.shakeIntensity = 0.34;
+      } else if (id === 'doctor_strange' || id === 'thanos' || id === 'loki') {
+        _vecA.set(targetX - facing * 0.5, 1.25, 0);
         this.vfx?.spawnPortalEffect(_vecA, fxColor);
-      } else if (
-        style === 'superhero_landing' ||
-        style === 'meteor_slam' ||
-        style === 'photon_dive'
-      ) {
+      } else if (id === 'doctor_doomsday') {
+        _vecA.set(targetX, 0.12, 0);
+        this.vfx?.spawnShockwave(_vecA, '#4ade80', 4.2, true);
+        this.vfx?.spawnImpactBurst(_vecA, '#22c55e', 20, 7.5, 0.52);
+      } else if (id === 'iron_vanguard') {
+        _vecA.set(targetX, 1.22, 0);
+        this.vfx?.spawnShockwave(_vecA, '#38bdf8', 3.4, false);
+        this.vfx?.spawnImpactBurst(_vecA, '#f59e0b', 22, 8.8, 0.45);
+        this.shakeIntensity = 0.18;
+      } else if (id === 'hulk' || id === 'venom' || id === 'captain_marvel') {
         _vecA.set(targetX, 0.08, 0);
-        this.vfx?.spawnShockwave(_vecA, fxColor, style === 'meteor_slam' ? 4.4 : 3.4, true);
-        this.vfx?.spawnImpactBurst(_vecA, fxColor, 18, 8.2, 0.48);
-        this.shakeIntensity = style === 'meteor_slam' ? 0.34 : 0.22;
-      } else if (style === 'claw_unsheathe' || style === 'panther_pounce') {
+        this.vfx?.spawnShockwave(_vecA, fxColor, id === 'hulk' ? 4.8 : 3.6, true);
+        this.vfx?.spawnImpactBurst(_vecA, fxColor, 20, 9.0, 0.5);
+        this.shakeIntensity = id === 'hulk' ? 0.38 : 0.24;
+      } else if (id === 'wolverine' || id === 'black_panther') {
         _vecA.set(targetX, 1.25, 0);
-        this.vfx?.spawnSlashArc(_vecA, f.facing, fxColor, 1.25, 0.36);
-        this.vfx?.spawnImpactBurst(_vecA, fxColor, 12, 6.0, 0.38);
+        this.vfx?.spawnSlashArc(_vecA, f.facing, fxColor, 1.35, 0.35);
+        this.vfx?.spawnImpactBurst(_vecA, fxColor, 14, 6.2, 0.38);
       } else {
-        _vecA.set(targetX, 0.35, 0);
-        this.vfx?.spawnImpactBurst(_vecA, fxColor, 12, 6.2, 0.4);
+        _vecA.set(targetX, 0.85, 0);
+        this.vfx?.spawnImpactBurst(_vecA, fxColor, 16, 6.8, 0.44);
       }
 
       if (this.arena) {
         this.arena.flashLight.color.set(fxColor);
         this.arena.flashLight.position.set(targetX, 1.8, 0.4);
-        this.arena.flashLight.intensity = 6;
+        this.arena.flashLight.intensity = 7.5;
       }
     }
 
-    if (localT >= 0.85) {
+    if (localT >= 1.76) {
       f.state = f.isFlying ? 'jump' : 'idle';
     } else {
       f.state = 'entrance';
     }
 
     return triggered;
+  }
+
+  private stepExitAnim(
+    rawDt: number,
+    simDt: number,
+    p1: FighterEntity,
+    p2: FighterEntity,
+  ): void {
+    this.phaseTimer -= rawDt;
+    const t = THREE.MathUtils.clamp((this.exitDuration - this.phaseTimer) / this.exitDuration, 0, 1);
+    const winner = this.exitWinnerSide === 'p2' ? p2 : p1;
+    const loser = winner === p1 ? p2 : p1;
+    const id = winner.spec.id;
+    const fxColor = winner.spec.palette.emissive;
+
+    winner.state = 'victory';
+    winner.rig.setExitProgress(t, this.elapsedTotal);
+
+    if (
+      id === 'iron_vanguard' ||
+      id === 'captain_marvel' ||
+      id === 'doctor_doomsday' ||
+      id === 'scarlet_mystic' ||
+      id === 'vision' ||
+      id === 'magneto' ||
+      id === 'star_lord'
+    ) {
+      winner.isFlying = true;
+      winner.pos.y = THREE.MathUtils.lerp(0.15, 0.95, Math.min(1, t * 1.6));
+      winner.rig.rootGroup.position.copy(winner.pos);
+    } else if (id === 'spider_man' && t > 0.55) {
+      const zipT = (t - 0.55) / 0.45;
+      winner.pos.y = THREE.MathUtils.lerp(0, 1.6, zipT * zipT);
+      winner.rig.rootGroup.position.copy(winner.pos);
+    }
+
+    if (!this.exitEffectsFired && t >= 0.35) {
+      this.exitEffectsFired = true;
+      _vecA.set(winner.pos.x, winner.pos.y + 1.15, 0);
+      if (id === 'thunderclad') {
+        this.vfx?.spawnLightningStrike(winner.pos, fxColor, 1.6);
+      } else if (id === 'doctor_strange' || id === 'loki' || id === 'scarlet_mystic') {
+        this.vfx?.spawnPortalEffect(_vecA, fxColor);
+      } else if (id === 'thanos') {
+        this.vfx?.spawnShockwave(_vecA, '#facc15', 5.8, false);
+        this.vfx?.spawnImpactBurst(_vecA, '#facc15', 30, 11.0, 0.56);
+      } else if (id === 'hulk' || id === 'venom') {
+        this.vfx?.spawnShockwave(winner.pos, fxColor, 4.8, true);
+        this.shakeIntensity = 0.36;
+      } else {
+        this.vfx?.spawnShockwave(_vecA, fxColor, 4.0, false);
+        this.vfx?.spawnImpactBurst(_vecA, fxColor, 20, 8.5, 0.48);
+      }
+      this.sound.playEnergyBlast(true, winner.spec.weapon);
+    }
+
+    this.stepFighterRigOnly(winner, loser, simDt);
+    this.stepFighterRigOnly(loser, winner, simDt);
+
+    if (this.phaseTimer <= 0) {
+      winner.rig.clearAuraProps();
+      this.roundPhase = 'match_over';
+      const finalWinner: 'p1' | 'p2' | 'draw' =
+        this.p1Wins > this.p2Wins ? 'p1' : this.p2Wins > this.p1Wins ? 'p2' : 'draw';
+      const winnerFighterId = finalWinner === 'p2' ? p2.spec.id : p1.spec.id;
+      const p1AliveTeam = this.p1Team.reduce((sum, m) => sum + Math.max(0, m.hp), 0);
+      const p1MaxTeam = Math.max(1, this.p1Team.reduce((sum, m) => sum + m.spec.maxHp, 0));
+      const hpPct = p1AliveTeam / p1MaxTeam;
+      const gradeScore =
+        (finalWinner === 'p1' ? 50 : 10) +
+        Math.round(hpPct * 25) +
+        Math.min(15, this.maxComboP1 * 2) +
+        Math.min(10, this.parriesByP1 * 5);
+      const grade: MatchResultSummary['grade'] =
+        gradeScore >= 86 ? 'S+' : gradeScore >= 72 ? 'S' : gradeScore >= 54 ? 'A' : 'B';
+
+      this.bannerText =
+        finalWinner === 'p1' ? 'VICTORY!' : finalWinner === 'p2' ? `${p2.spec.name} WINS` : 'DRAW';
+      this.emitHud(finalWinner, true);
+      this.callbacks.onMatchEnd({
+        winner: finalWinner,
+        mode: this.mode,
+        maxCombo: this.maxComboP1,
+        kos: this.kosByP1,
+        parries: this.parriesByP1,
+        grade,
+        damageDealt: Math.round(this.damageByP1),
+        timeRemaining: Math.round(this.roundTimer),
+        winnerFighterId,
+        arcadeStage: this.matchConfig.arcadeStage,
+        arcadeTotalStages: this.matchConfig.arcadeTotalStages,
+      });
+    }
   }
 
   private stepShowcase(dt: number): void {
@@ -984,6 +1407,38 @@ export class CombatEngine {
       return;
     }
 
+    f.idleTime += dt;
+
+    // Anime Awakening Overdrive when HP drops below 35%
+    if (!f.awakened && f.hp > 0 && f.hp / f.spec.maxHp < 0.35 && this.roundPhase === 'fight') {
+      f.awakened = true;
+      f.meter = Math.min(100, f.meter + 25);
+      _vecA.set(f.pos.x, f.pos.y + 1.15, 0);
+      this.vfx?.spawnShockwave(_vecA, f.spec.palette.emissive, 4.4, false);
+      this.vfx?.spawnImpactBurst(_vecA, '#fde047', 22, 9.5, 0.52);
+      this.sound.playTag();
+      this.emitProjectedPopup(
+        _vecA.clone().setY(f.pos.y + 1.75),
+        'AWAKENED!',
+        'awaken',
+        f.side,
+        '覚醒 OVERDRIVE',
+      );
+    }
+
+    // Ongoing bleed drips from open unarmored / armor-broken wounds
+    if (f.bleedTimer > 0) {
+      f.bleedTimer = Math.max(0, f.bleedTimer - dt);
+      f.bleedDripTimer -= dt;
+      if (f.bleedDripTimer <= 0) {
+        f.bleedDripTimer = 0.85;
+        this.vfx?.spawnFloorBlood(f.pos.x, 0.44);
+        if (f.hp > 6) {
+          f.hp = Math.max(5, f.hp - 2);
+        }
+      }
+    }
+
     if (f.comboResetTimer > 0) {
       f.comboResetTimer -= dt;
       if (f.comboResetTimer <= 0) {
@@ -1008,7 +1463,14 @@ export class CombatEngine {
 
     const isAirborne = f.pos.y > 0.02 || f.vel.y > 0;
 
-    if (
+    if (f.state === 'stunned') {
+      f.stunTimer -= dt;
+      f.vel.x *= Math.pow(0.05, dt);
+      if (f.stunTimer <= 0) {
+        f.rig.setRestraintVisual(null);
+        f.state = isAirborne ? 'jump' : 'idle';
+      }
+    } else if (
       f.state === 'attack_startup' ||
       f.state === 'attack_active' ||
       f.state === 'attack_recovery'
@@ -1034,6 +1496,23 @@ export class CombatEngine {
             f.state = 'attack_active';
             if (move.lungeSpeed) {
               f.vel.x = f.facing * move.lungeSpeed;
+            }
+            if (
+              move.id === 'special' &&
+              (f.spec.specialKind === 'portal_ambush' ||
+                f.spec.specialKind === 'katana_blink' ||
+                f.spec.specialKind === 'illusion_swap')
+            ) {
+              const targetX = THREE.MathUtils.clamp(
+                opp.pos.x - opp.facing * 1.45,
+                -(ARENAS[this.matchConfig.arenaId].boundaryRadius - 1.2),
+                ARENAS[this.matchConfig.arenaId].boundaryRadius - 1.2,
+              );
+              this.vfx?.spawnTwinPortals(f.pos.x, targetX, f.spec.palette.emissive);
+              if (f.spec.specialKind !== 'portal_ambush' || Math.abs(f.pos.x - opp.pos.x) > 3.2) {
+                f.pos.x = targetX;
+                f.facing = opp.pos.x >= f.pos.x ? 1 : -1;
+              }
             }
             if (move.isProjectile && !f.projectileFired) {
               f.projectileFired = true;
@@ -1108,6 +1587,23 @@ export class CombatEngine {
         f.state = isAirborne ? 'jump' : 'idle';
       }
     } else {
+      // Pick up ground debris/materials when standing near them
+      if (input.pickupPressed && this.canControl(f) && !f.heldPickup && this.arena) {
+        const grabbed = this.arena.collectNearestPickup(f.pos.x, 1.75);
+        if (grabbed) {
+          f.heldPickup = grabbed.kind;
+          f.rig.setHeldPickup(grabbed.kind);
+          this.sound.playTag();
+          this.emitProjectedPopup(
+            _vecA.set(f.pos.x, f.pos.y + 1.65, 0),
+            grabbed.kind.replace('_', ' ').toUpperCase(),
+            'heavy',
+            f.side,
+            'PICKED UP',
+          );
+        }
+      }
+
       // Superhero Flight Toggle / Mid-Air Hover Ignition
       if (f.spec.canFly && input.flyTogglePressed) {
         if (!f.isFlying) {
@@ -1143,11 +1639,14 @@ export class CombatEngine {
         this.vfx?.spawnImpactBurst(_vecA, f.spec.palette.emissive, 10, 5, 0.38);
         this.sound.playDodge();
       } else if ((input.blockHeld || (holdingBack && opponentThreatening)) && !isAirborne && !f.isFlying) {
+        if (f.state !== 'block') {
+          f.blockStartTime = this.elapsedTotal;
+        }
         f.state = 'block';
         f.vel.x *= 0.7;
       } else if (f.isFlying) {
         // Free 2D Aerial Flight (horizontal boost + hover ascent/descent)
-        const flySpeed = f.spec.walkSpeed * 1.24;
+        const flySpeed = f.spec.walkSpeed * 1.24 * (f.awakened ? 1.12 : 1.0);
         if (Math.abs(input.moveX) > 0.08) {
           f.vel.x = THREE.MathUtils.damp(f.vel.x, input.moveX * flySpeed, 12, dt);
         } else {
@@ -1167,8 +1666,9 @@ export class CombatEngine {
         f.vel.y = THREE.MathUtils.damp(f.vel.y, targetVy, 12, dt);
         f.state = 'jump';
       } else {
+        const moveMult = f.awakened ? 1.12 : 1.0;
         if (Math.abs(input.moveX) > 0.08) {
-          f.vel.x = input.moveX * f.spec.walkSpeed;
+          f.vel.x = input.moveX * f.spec.walkSpeed * moveMult;
           if (!isAirborne) f.state = 'move';
         } else {
           f.vel.x *= 0.72;
@@ -1219,6 +1719,17 @@ export class CombatEngine {
     f.bufferedAttack = null;
     if (id === 'ultimate') {
       f.invulnTimer = 0.5;
+      this.impactFlashTimer = 0.1;
+      this.cutInTimer = 1.1;
+      this.cutInEvent = {
+        id: this.cutInSeq++,
+        speaker: f.spec.name,
+        title: f.spec.title,
+        moveName: f.spec.ultimateName.toUpperCase(),
+        portraitId: f.spec.id,
+        color: f.spec.palette.emissive,
+        side: f.side,
+      };
       this.clearBannerTimer();
       this.bannerText = `${f.spec.name}: ${f.spec.ultimateName.toUpperCase()}!`;
       this.bannerClearTimer = window.setTimeout(() => {
@@ -1306,7 +1817,12 @@ export class CombatEngine {
   }
 
   private stepFighterRigOnly(f: FighterEntity, opp: FighterEntity, dt: number): void {
-    const yaw = opp.pos.x >= f.pos.x ? Math.PI / 2 : -Math.PI / 2;
+    let yaw = opp.pos.x >= f.pos.x ? Math.PI / 2 : -Math.PI / 2;
+    if (this.roundPhase === 'intro' && this.round === 1 && this.introElapsed < 3.7 && f.state === 'entrance') {
+      yaw = f.side === 'p1' ? 0.42 : -0.42;
+    } else if (this.roundPhase === 'exit_anim' && f.state === 'victory') {
+      yaw = f.side === 'p1' ? 0.3 : -0.3;
+    }
     const activeBone = f.activeAttack ? f.spec.moves[f.activeAttack].hitboxBone : 'rightHand';
     f.rig.setAnimationState(f.state, f.activeAttack, 1, activeBone, f.isFlying);
     f.rig.update(
@@ -1395,9 +1911,10 @@ export class CombatEngine {
       if (minD <= proj.radius + 0.58) {
         proj.active = false;
         proj.mesh.visible = false;
+        const isUltProj = proj.radius > 0.9;
         this.applyHit(attacker, defender, proj.pos, {
-          id: 'special',
-          name: 'Energy Blast',
+          id: isUltProj ? 'ultimate' : 'special',
+          name: isUltProj ? attacker.spec.ultimateName : attacker.spec.specialName,
           startup: 0,
           active: 0,
           recovery: 0,
@@ -1443,6 +1960,108 @@ export class CombatEngine {
     });
   }
 
+  private isDecidingKnockout(attackerSide: 'p1' | 'p2'): boolean {
+    if (this.mode === '3v3') {
+      const defTeam = attackerSide === 'p1' ? this.p2Team : this.p1Team;
+      const defIdx = attackerSide === 'p1' ? this.p2ActiveIdx : this.p1ActiveIdx;
+      return !this.hasLivingReserve(defTeam, defIdx);
+    }
+    const currentWins = attackerSide === 'p1' ? this.p1Wins : this.p2Wins;
+    return currentWins + 1 >= 2;
+  }
+
+  private applySpecialAbilityEffect(
+    attacker: FighterEntity,
+    defender: FighterEntity,
+    impactPoint: THREE.Vector3,
+    pushSign: number,
+  ): void {
+    const kind = attacker.spec.specialKind;
+    if (kind === 'web_snare') {
+      defender.state = 'stunned';
+      defender.stunTimer = 2.35;
+      defender.isFlying = false;
+      defender.rig.setRestraintVisual('web');
+      this.emitProjectedPopup(impactPoint, 'WEBBED!', 'heavy', defender.side, 'SNARED');
+    } else if (kind === 'symbiote_bind') {
+      defender.state = 'stunned';
+      defender.stunTimer = 2.0;
+      defender.isFlying = false;
+      defender.rig.setRestraintVisual('symbiote');
+      this.emitProjectedPopup(impactPoint, 'SYMBIOTE BIND!', 'heavy', defender.side);
+    } else if (kind === 'chaos_lift') {
+      defender.state = 'stunned';
+      defender.stunTimer = 1.85;
+      defender.pos.y = Math.max(defender.pos.y, 0.52);
+      defender.rig.setRestraintVisual('hex');
+      this.emitProjectedPopup(impactPoint, 'HEX LOCK!', 'heavy', defender.side);
+    } else if (kind === 'thunder_cage') {
+      defender.state = 'stunned';
+      defender.stunTimer = 1.65;
+      defender.rig.setRestraintVisual('electric');
+      this.vfx?.spawnLightningStrike(defender.pos, '#38bdf8', 1.25);
+      this.emitProjectedPopup(impactPoint, 'THUNDER CAGE!', 'heavy', defender.side);
+    } else if (kind === 'widow_bite' || kind === 'emp_bionic') {
+      defender.state = 'stunned';
+      defender.stunTimer = 1.55;
+      defender.rig.setRestraintVisual('electric');
+      this.emitProjectedPopup(impactPoint, 'SHOCK STUN!', 'heavy', defender.side);
+    } else if (kind === 'gravity_mine' || kind === 'magnetic_crush' || kind === 'latverian_trap') {
+      defender.state = 'stunned';
+      defender.stunTimer = 1.6;
+      defender.rig.setRestraintVisual('gravity');
+      this.emitProjectedPopup(
+        impactPoint,
+        kind === 'latverian_trap'
+          ? 'DOOM RUNE!'
+          : kind === 'magnetic_crush'
+            ? 'MAGNETIC LOCK!'
+            : 'GRAVITY MINE!',
+        'heavy',
+        defender.side,
+      );
+    } else if (kind === 'portal_ambush') {
+      const bound = ARENAS[this.matchConfig.arenaId].boundaryRadius - 1.4;
+      const hazardX = THREE.MathUtils.clamp(defender.pos.x + pushSign * 2.8, -bound, bound);
+      this.vfx?.spawnTwinPortals(defender.pos.x, hazardX, '#f59e0b');
+      defender.pos.x = hazardX;
+      defender.rig.rootGroup.position.copy(defender.pos);
+      const hazardDmg = 65;
+      defender.hp = Math.max(1, defender.hp - hazardDmg);
+      this.vfx?.spawnShockwave(defender.pos, '#f59e0b', 3.6, true);
+      this.emitProjectedPopup(
+        defender.pos.clone().setY(1.6),
+        `-${hazardDmg}`,
+        'heavy',
+        defender.side,
+        'PORTAL HAZARD!',
+      );
+    } else if (
+      kind === 'repulsor_shield' ||
+      kind === 'shield_ricochet' ||
+      kind === 'vibranium_pulse'
+    ) {
+      attacker.guard = Math.min(attacker.spec.maxGuard, attacker.guard + 20);
+      this.emitProjectedPopup(
+        attacker.pos.clone().setY(1.65),
+        'SHIELD CHARGED',
+        'block',
+        attacker.side,
+      );
+    } else if (kind === 'binary_surge' || kind === 'phase_beam') {
+      attacker.meter = Math.min(100, attacker.meter + 18);
+    } else if (kind === 'berserk_slash') {
+      attacker.hp = Math.min(attacker.spec.maxHp, attacker.hp + 45);
+      defender.bleedTimer = Math.max(defender.bleedTimer, 5.5);
+      this.emitProjectedPopup(
+        attacker.pos.clone().setY(1.65),
+        '+45 HEAL',
+        'block',
+        attacker.side,
+      );
+    }
+  }
+
   private applyHit(
     attacker: FighterEntity,
     defender: FighterEntity,
@@ -1458,8 +2077,37 @@ export class CombatEngine {
     const isBlocking = defender.state === 'block' || defender.state === 'blockstun';
 
     if (isBlocking) {
+      const parryWindow = this.elapsedTotal - defender.blockStartTime;
+      if (defender.state === 'block' && parryWindow >= 0 && parryWindow <= 0.22) {
+        // ANIME PERFECT PARRY / JUST GUARD!
+        defender.guard = Math.min(defender.spec.maxGuard, defender.guard + 16);
+        defender.meter = Math.min(100, defender.meter + 20);
+        defender.invulnTimer = 0.35;
+        attacker.state = 'hitstun';
+        attacker.stateTimer = 0.55;
+        attacker.activeAttack = null;
+        attacker.bufferedAttack = null;
+        attacker.vel.x = -pushSign * 4.5;
+        this.hitstopTimer = 0.09;
+        this.impactFlashTimer = 0.08;
+        this.shakeIntensity = 0.28;
+        if (defender.side === 'p1') this.parriesByP1++;
+        this.vfx?.spawnShockwave(impactPoint, '#fde047', 3.4, false);
+        this.vfx?.spawnImpactBurst(impactPoint, '#38bdf8', 18, 9.0, 0.4);
+        this.sound.playTag();
+        this.emitProjectedPopup(
+          impactPoint,
+          'PARRY!',
+          'parry',
+          defender.side,
+          'ガキィン! JUST GUARD',
+        );
+        return;
+      }
+
       defender.guard = Math.max(0, defender.guard - move.guardDamage);
       defender.hp = Math.max(1, defender.hp - move.chipDamage);
+      defender.idleTime = 0;
       attacker.meter = Math.min(100, attacker.meter + move.meterGain * 0.6);
       defender.meter = Math.min(100, defender.meter + 6);
       defender.vel.x = pushSign * move.knockbackX * 0.45;
@@ -1468,11 +2116,12 @@ export class CombatEngine {
         defender.state = 'guard_break';
         defender.stateTimer = 0.95;
         this.hitstopTimer = 0.075;
+        this.impactFlashTimer = 0.07;
         this.shakeIntensity = 0.4;
         this.vfx?.spawnShockwave(impactPoint, '#ef4444', 3.4, false);
         this.vfx?.spawnImpactBurst(impactPoint, '#f97316', 20, 10);
         this.sound.playGuardBreak();
-        this.emitProjectedPopup(impactPoint, 'GUARD BREAK!', 'break', defender.side);
+        this.emitProjectedPopup(impactPoint, 'GUARD BREAK!', 'break', defender.side, 'バキィ!');
       } else {
         defender.state = 'blockstun';
         defender.stateTimer = move.blockstun;
@@ -1490,8 +2139,26 @@ export class CombatEngine {
       return;
     }
 
-    const actualDamage = move.damage;
+    // Matchup power scaling + Awakening Overdrive + Ground-Pickup smash bonus
+    const matchup = getMatchupAdvantage(attacker.spec, defender.spec, move.id);
+    const awakenMult = attacker.awakened ? 1.18 : 1.0;
+    let actualDamage = Math.round(move.damage * matchup.multiplier * awakenMult);
+    let bonusLabel = matchup.label;
+
+    if (
+      attacker.heldPickup &&
+      (move.id === 'heavy' || move.id === 'combo_finisher' || move.id === 'light_3')
+    ) {
+      actualDamage += 90;
+      bonusLabel = `${attacker.heldPickup.replace('_', ' ').toUpperCase()} CRUSH!`;
+      this.vfx?.spawnDebrisShatter(impactPoint, '#94a3b8', 14);
+      this.sound.playGuardBreak();
+      attacker.heldPickup = null;
+      attacker.rig.setHeldPickup(null);
+    }
+
     defender.hp = Math.max(0, defender.hp - actualDamage);
+    defender.idleTime = 0;
     attacker.meter = Math.min(100, attacker.meter + move.meterGain);
     defender.meter = Math.min(100, defender.meter + 8);
     attacker.comboCount++;
@@ -1514,27 +2181,141 @@ export class CombatEngine {
       defender.vel.y = move.knockbackY * kbScale;
     }
 
+    // Destructible arena props near impact shatter and stay ruined for the match
+    const propHit = this.arena?.damagePropNear(
+      impactPoint.x,
+      move.id === 'light_1' || move.id === 'light_2' ? 30 : 52,
+    );
+    if (propHit?.broke) {
+      this.vfx?.spawnDebrisShatter(
+        new THREE.Vector3(propHit.propX, 0.55, -1.1),
+        '#64748b',
+        16,
+      );
+      this.shakeIntensity = Math.max(this.shakeIntensity, 0.42);
+      this.sound.playGuardBreak();
+      this.emitProjectedPopup(
+        new THREE.Vector3(propHit.propX, 1.45, -0.5),
+        'PROP SHATTERED!',
+        'break',
+        defender.side,
+        'PICKUP DROPPED',
+      );
+    }
+
+    // Zone-based Armor Breaking, Suit Ripping & Persistent Dripping Blood
+    defender.rig.getHurtZones(_hurtHead, _hurtChest, _hurtPelvis);
+    const dH = impactPoint.distanceTo(_hurtHead);
+    const dC = impactPoint.distanceTo(_hurtChest);
+    const dP = impactPoint.distanceTo(_hurtPelvis);
+    const hitZone: ArmorZone =
+      dH <= dC && dH <= dP ? 'head' : dP < dC ? 'limbs' : 'chest';
+    const prot = defender.spec.armorZones[hitZone];
+
+    if (prot !== 'none' && defender.zoneArmor[hitZone] > 0) {
+      const prevArmor = defender.zoneArmor[hitZone];
+      const armorDamage = Math.round(actualDamage * 0.48 + move.guardDamage * 0.72);
+      defender.zoneArmor[hitZone] = Math.max(0, prevArmor - armorDamage);
+      if (prevArmor > 55 && defender.zoneArmor[hitZone] <= 55) {
+        defender.rig.applyZoneDamage(hitZone, prot, 1);
+        this.vfx?.spawnDebrisShatter(
+          impactPoint,
+          prot === 'metal_armor' ? '#94a3b8' : defender.spec.palette.primary,
+          8,
+        );
+      }
+      if (defender.zoneArmor[hitZone] <= 0) {
+        defender.rig.applyZoneDamage(hitZone, prot, 1);
+        this.vfx?.spawnDebrisShatter(
+          impactPoint,
+          prot === 'metal_armor' ? '#cbd5e1' : defender.spec.palette.primary,
+          14,
+        );
+        this.sound.playGuardBreak();
+        this.emitProjectedPopup(
+          impactPoint.clone().add(new THREE.Vector3(0, 0.35, 0)),
+          prot === 'metal_armor' ? 'METAL BROKEN!' : 'SUIT RIPPED!',
+          'break',
+          defender.side,
+        );
+      }
+    } else {
+      defender.rig.applyZoneDamage(hitZone, prot, 2);
+      defender.zoneWounded[hitZone] = true;
+      defender.bleedTimer = Math.max(defender.bleedTimer, 5.5);
+      defender.bleedDripTimer = 0.75;
+      this.vfx?.spawnBloodSpray(
+        impactPoint,
+        move.id === 'heavy' || move.id === 'ultimate' ? 14 : 9,
+        pushSign,
+      );
+    }
+
     const isHeavy = move.id === 'heavy' || move.id === 'combo_finisher' || move.id === 'special';
+    if (isHeavy || move.id === 'ultimate') {
+      this.impactFlashTimer = Math.max(this.impactFlashTimer, move.id === 'ultimate' ? 0.1 : 0.055);
+    }
     const popupKind: CombatPopupKind =
       move.id === 'ultimate' ? 'ultimate' : isHeavy ? 'heavy' : 'hit';
+    const mangaSfx =
+      move.id === 'ultimate'
+        ? `必殺! ${move.name.toUpperCase()}`
+        : bonusLabel ?? (move.id === 'heavy' ? 'ドゴォ! CRIT!' : move.id === 'combo_finisher' ? 'ズバァ!' : undefined);
     this.emitProjectedPopup(
       impactPoint,
       `-${actualDamage}`,
       popupKind,
       defender.side,
-      move.id === 'ultimate' ? move.name.toUpperCase() : isHeavy ? 'CRIT!' : undefined,
+      mangaSfx,
     );
 
     if (defender.hp <= 0) {
+      if (this.mode === 'training') {
+        defender.hp = Math.max(40, Math.round(defender.spec.maxHp * 0.15));
+        defender.state = 'knockdown';
+        defender.stateTimer = 0.65;
+        this.sound.playHit(true, attacker.spec.weapon);
+        return;
+      }
+      if (this.roundPhase === 'fight' && this.isDecidingKnockout(attacker.side)) {
+        // Trigger dedicated Finisher window: opponent drops groggy at 0 HP while controls swap to FINISHER!
+        defender.hp = 0;
+        defender.alive = true;
+        defender.isFlying = false;
+        defender.state = 'groggy';
+        defender.rig.setRestraintVisual(null);
+        attacker.activeAttack = null;
+        attacker.bufferedAttack = null;
+        attacker.state = 'idle';
+        this.roundPhase = 'finish_him';
+        this.finisherWinnerSide = attacker.side;
+        this.phaseTimer = 6.5;
+        this.slowMoTimer = 0.45;
+        this.hitstopTimer = 0.08;
+        this.impactFlashTimer = 0.11;
+        this.shakeIntensity = 0.45;
+        this.bannerText = 'FINISH THEM!';
+        this.sound.playGuardBreak();
+        return;
+      }
+
       defender.alive = false;
       defender.isFlying = false;
       defender.state = 'ko';
       defender.stateTimer = 1.6;
+      defender.rig.setRestraintVisual(null);
       if (attacker.side === 'p1') this.kosByP1++;
       this.hitstopTimer = 0.095;
       this.slowMoTimer = 0.92;
+      this.impactFlashTimer = 0.12;
       this.shakeIntensity = 0.62;
       this.sound.playKO();
+    } else if (move.id === 'special') {
+      // Character-specific tactical Special Ability effects (web bind, twin portals, thunder cage, etc.)
+      this.applySpecialAbilityEffect(attacker, defender, impactPoint, pushSign);
+      this.hitstopTimer = move.hitstop;
+      this.shakeIntensity = 0.34;
+      this.sound.playHit(true, attacker.spec.weapon);
     } else if (move.knocksDown) {
       defender.isFlying = false;
       defender.state = 'knockdown';
@@ -1546,8 +2327,10 @@ export class CombatEngine {
       if (move.launches || move.id === 'heavy') {
         defender.isFlying = false;
       }
-      defender.state = 'hitstun';
-      defender.stateTimer = move.hitstun;
+      if (defender.state !== 'stunned') {
+        defender.state = 'hitstun';
+        defender.stateTimer = move.hitstun;
+      }
       this.hitstopTimer = move.hitstop;
       this.shakeIntensity = move.id === 'heavy' ? 0.25 : 0.12;
       this.sound.playHit(move.id === 'heavy' || move.id === 'combo_finisher', attacker.spec.weapon);
@@ -1562,6 +2345,120 @@ export class CombatEngine {
       this.arena.flashLight.color.set(vfxColor);
       this.arena.flashLight.position.copy(impactPoint);
       this.arena.flashLight.intensity = move.id === 'ultimate' ? 11 : 6;
+    }
+  }
+
+  private startFinisherSequence(winner: FighterEntity, victim: FighterEntity): void {
+    this.roundPhase = 'finisher_anim';
+    this.phaseTimer = 2.25;
+    this.finisherStep = 0;
+    this.slowMoTimer = 0.85;
+    this.impactFlashTimer = 0.12;
+    this.cutInTimer = 1.3;
+    this.cutInEvent = {
+      id: this.cutInSeq++,
+      speaker: winner.spec.name,
+      title: winner.spec.title,
+      moveName: winner.spec.finisherName.toUpperCase(),
+      portraitId: winner.spec.id,
+      color: winner.spec.palette.emissive,
+      side: winner.side,
+    };
+    winner.state = 'finisher';
+    winner.isFlying = false;
+    victim.state = 'groggy';
+    this.bannerText = winner.spec.finisherName.toUpperCase();
+    this.setContextualDialogue(winner, victim, 'finisher', 3000);
+    this.sound.playEnergyBlast(true, winner.spec.weapon);
+    if (
+      winner.spec.specialKind === 'portal_ambush' ||
+      winner.spec.specialKind === 'katana_blink' ||
+      winner.spec.specialKind === 'illusion_swap'
+    ) {
+      this.vfx?.spawnTwinPortals(winner.pos.x, victim.pos.x - victim.facing * 1.4, winner.spec.palette.emissive);
+    }
+  }
+
+  private stepFinisherSequence(
+    rawDt: number,
+    simDt: number,
+    p1: FighterEntity,
+    p2: FighterEntity,
+  ): void {
+    this.phaseTimer -= rawDt;
+    const winner = this.finisherWinnerSide === 'p2' ? p2 : p1;
+    const victim = winner === p1 ? p2 : p1;
+    const elapsed = 2.25 - this.phaseTimer;
+    const fxColor = winner.spec.palette.emissive;
+
+    // Close distance smoothly for dramatic finisher execution
+    const desiredX = victim.pos.x - Math.sign(victim.pos.x - winner.pos.x || 1) * 1.35;
+    winner.pos.x = THREE.MathUtils.damp(winner.pos.x, desiredX, 10, rawDt);
+    winner.rig.rootGroup.position.copy(winner.pos);
+
+    if (this.finisherStep === 0 && elapsed >= 0.72) {
+      this.finisherStep = 1;
+      const pushSign = victim.pos.x >= winner.pos.x ? 1 : -1;
+      _vecA.set(victim.pos.x, 1.2, 0);
+      this.vfx?.spawnShockwave(_vecA, fxColor, 5.6, false);
+      this.vfx?.spawnImpactBurst(_vecA, fxColor, 32, 11.5, 0.56);
+      this.vfx?.spawnBloodSpray(_vecA, 18, pushSign);
+      this.vfx?.spawnSlashArc(_vecA, winner.facing, fxColor, 1.85, 0.45);
+      if (winner.spec.weapon === 'hammer' || winner.spec.specialKind === 'thunder_cage') {
+        this.vfx?.spawnLightningStrike(_vecA, fxColor, 1.7);
+      } else if (winner.spec.powerArchetype === 'mystic') {
+        this.vfx?.spawnTwinPortals(winner.pos.x, victim.pos.x, fxColor);
+      }
+      victim.rig.applyZoneDamage('chest', victim.spec.armorZones.chest, 2);
+      victim.rig.triggerHitFlash();
+      this.emitProjectedPopup(
+        _vecA.clone().setY(1.85),
+        winner.spec.finisherName.toUpperCase(),
+        'finisher',
+        victim.side,
+        'FINISHER!',
+      );
+      this.shakeIntensity = 0.72;
+      this.sound.playHit(true, winner.spec.weapon);
+    }
+
+    if (this.finisherStep === 1 && elapsed >= 1.45) {
+      this.finisherStep = 2;
+      victim.hp = 0;
+      victim.alive = false;
+      victim.state = 'ko';
+      victim.vel.x = Math.sign(victim.pos.x - winner.pos.x || 1) * 7.5;
+      victim.vel.y = 4.5;
+      if (winner.side === 'p1') this.kosByP1++;
+      this.vfx?.spawnFloorBlood(victim.pos.x, 1.35);
+      this.sound.playKO();
+    }
+
+    this.stepFighterPhysicsOnly(victim, simDt);
+    this.stepFighterRigOnly(winner, victim, simDt);
+    this.stepFighterRigOnly(victim, winner, simDt);
+
+    if (this.phaseTimer <= 0) {
+      this.setContextualDialogue(winner, victim, 'exit', 3800);
+      this.finalizeKnockoutBanner(p1, p2);
+    }
+  }
+
+  private finalizeKnockoutBanner(p1: FighterEntity, p2: FighterEntity): void {
+    this.roundPhase = 'ko_wait';
+    this.phaseTimer = 1.55;
+    if (!p1.alive && !p2.alive) {
+      this.bannerText = 'DOUBLE KO!';
+    } else if (!p2.alive || (this.roundTimer <= 0 && p1.hp > p2.hp)) {
+      this.p1Wins++;
+      p1.state = 'victory';
+      this.bannerText = this.roundTimer <= 0 ? 'TIME OVER — VICTORY!' : 'K.O.!';
+    } else if (!p1.alive || (this.roundTimer <= 0 && p2.hp > p1.hp)) {
+      this.p2Wins++;
+      p2.state = 'victory';
+      this.bannerText = this.roundTimer <= 0 ? 'TIME OVER — DEFEAT' : 'K.O.!';
+    } else {
+      this.bannerText = 'DRAW!';
     }
   }
 
@@ -1584,21 +2481,7 @@ export class CombatEngine {
       }
     }
 
-    this.roundPhase = 'ko_wait';
-    this.phaseTimer = 1.85;
-    if (!p1.alive && !p2.alive) {
-      this.bannerText = 'DOUBLE KO!';
-    } else if (!p2.alive || (this.roundTimer <= 0 && p1.hp > p2.hp)) {
-      this.p1Wins++;
-      p1.state = 'victory';
-      this.bannerText = this.roundTimer <= 0 ? 'TIME OVER — VICTORY!' : 'K.O.!';
-    } else if (!p1.alive || (this.roundTimer <= 0 && p2.hp > p1.hp)) {
-      this.p2Wins++;
-      p2.state = 'victory';
-      this.bannerText = this.roundTimer <= 0 ? 'TIME OVER — DEFEAT' : 'K.O.!';
-    } else {
-      this.bannerText = 'DRAW!';
-    }
+    this.finalizeKnockoutBanner(p1, p2);
   }
 
   private advanceAfterKo(p1: FighterEntity, p2: FighterEntity): void {
@@ -1619,22 +2502,21 @@ export class CombatEngine {
 
     const neededWins = this.mode === '3v3' ? 1 : 2;
     if (this.p1Wins >= neededWins || this.p2Wins >= neededWins) {
-      this.roundPhase = 'match_over';
-      const winner =
-        this.p1Wins > this.p2Wins ? 'p1' : this.p2Wins > this.p1Wins ? 'p2' : 'draw';
-      const winnerFighterId =
-        winner === 'p2' ? p2.spec.id : p1.spec.id;
-      this.bannerText = winner === 'p1' ? 'VICTORY!' : winner === 'p2' ? `${p2.spec.name} WINS` : 'DRAW';
-      this.emitHud(winner, true);
-      this.callbacks.onMatchEnd({
-        winner,
-        mode: this.mode,
-        maxCombo: this.maxComboP1,
-        kos: this.kosByP1,
-        damageDealt: Math.round(this.damageByP1),
-        timeRemaining: Math.round(this.roundTimer),
-        winnerFighterId,
-      });
+      const winnerSide: 'p1' | 'p2' = this.p2Wins > this.p1Wins ? 'p2' : 'p1';
+      const winEntity = winnerSide === 'p2' ? p2 : p1;
+      const loseEntity = winnerSide === 'p2' ? p1 : p2;
+
+      this.roundPhase = 'exit_anim';
+      this.phaseTimer = this.exitDuration;
+      this.exitWinnerSide = winnerSide;
+      this.exitEffectsFired = false;
+      winEntity.state = 'victory';
+      winEntity.rig.setExitProgress(0, this.elapsedTotal);
+      loseEntity.state = 'ko';
+      this.bannerText = `${winEntity.spec.name} WINS!`;
+      if (!this.dialogueLine) {
+        this.setContextualDialogue(winEntity, loseEntity, 'exit', 3800);
+      }
       return;
     }
 
@@ -1663,34 +2545,48 @@ export class CombatEngine {
     let camTargetLookX = midX;
     let maxAirY = Math.max(p1.pos.y, p2.pos.y);
     const sep = Math.abs(p1.pos.x - p2.pos.x);
+    const isFinisherMoment =
+      this.roundPhase === 'finish_him' || this.roundPhase === 'finisher_anim';
     const isCinemaMoment =
-      this.slowMoTimer > 0 || p1.activeAttack === 'ultimate' || p2.activeAttack === 'ultimate';
-    const koZoom = this.slowMoTimer > 0 ? -2.4 : 0;
-    let desiredDist = THREE.MathUtils.clamp(8.6 + sep * 0.72 + maxAirY * 0.6 + koZoom, 8.2, 15.8);
-    let desiredY = THREE.MathUtils.clamp(1.98 + sep * 0.06 + maxAirY * 0.52, 1.95, 3.85);
-    let targetFov = isCinemaMoment ? 37.5 : 42;
+      this.slowMoTimer > 0 ||
+      isFinisherMoment ||
+      p1.activeAttack === 'ultimate' ||
+      p2.activeAttack === 'ultimate';
+    const koZoom = isFinisherMoment ? -2.2 : this.slowMoTimer > 0 ? -2.4 : 0;
+    let desiredDist = THREE.MathUtils.clamp(8.6 + sep * 0.72 + maxAirY * 0.6 + koZoom, 7.2, 15.8);
+    let desiredY = THREE.MathUtils.clamp(1.98 + sep * 0.06 + maxAirY * 0.52, 1.85, 3.85);
+    let targetFov = isCinemaMoment ? 36.5 : 42;
 
     if (this.roundPhase === 'intro' && this.round === 1) {
-      if (this.introElapsed < 0.95) {
-        camTargetX = -1.75;
-        camTargetLookX = -2.25;
-        desiredDist = 9.8 + Math.max(0, p1.pos.y - 1.0) * 0.45;
-        desiredY = 2.0 + Math.max(0, p1.pos.y - 0.6) * 0.55;
-        maxAirY = Math.min(p1.pos.y, 3.2);
-        targetFov = 40;
-      } else if (this.introElapsed < 1.92) {
-        camTargetX = 1.75;
-        camTargetLookX = 2.25;
-        desiredDist = 9.8 + Math.max(0, p2.pos.y - 1.0) * 0.45;
-        desiredY = 2.0 + Math.max(0, p2.pos.y - 0.6) * 0.55;
-        maxAirY = Math.min(p2.pos.y, 3.2);
-        targetFov = 40;
+      if (this.introElapsed < 1.9) {
+        camTargetX = p1.pos.x * 0.88;
+        camTargetLookX = p1.pos.x;
+        desiredDist = 7.4 + Math.max(0, p1.pos.y) * 0.72;
+        desiredY = 1.65 + Math.max(0, p1.pos.y) * 0.72;
+        maxAirY = Math.min(p1.pos.y * 1.55, 5.2);
+        targetFov = 39;
+      } else if (this.introElapsed < 3.8) {
+        camTargetX = p2.pos.x * 0.88;
+        camTargetLookX = p2.pos.x;
+        desiredDist = 7.4 + Math.max(0, p2.pos.y) * 0.72;
+        desiredY = 1.65 + Math.max(0, p2.pos.y) * 0.72;
+        maxAirY = Math.min(p2.pos.y * 1.55, 5.2);
+        targetFov = 39;
       } else {
         camTargetX = 0;
         camTargetLookX = 0;
         desiredDist = 11.2;
         desiredY = 2.08;
+        targetFov = 42;
       }
+    } else if (this.roundPhase === 'exit_anim') {
+      const winner = this.exitWinnerSide === 'p2' ? p2 : p1;
+      camTargetX = winner.pos.x;
+      camTargetLookX = winner.pos.x;
+      desiredDist = 6.2;
+      desiredY = 1.6 + Math.max(0, winner.pos.y) * 0.5;
+      maxAirY = winner.pos.y;
+      targetFov = 34;
     }
 
     this.arena?.updateShadowFocus(camTargetLookX);
@@ -1744,8 +2640,18 @@ export class CombatEngine {
     const tagCd = Number(this.tagCooldownP1.toFixed(1));
     const fpsVal = this.graphics.showFps ? this.currentFps : 60;
     const directive = this.ai.getLastDirective();
+    const nearbyPickupP1 =
+      this.roundPhase === 'fight' && !p1.heldPickup && this.arena
+        ? this.arena.findNearestPickup(p1.pos.x, 1.75)
+        : null;
+    const finishWindowActive = this.roundPhase === 'finish_him';
+    const finishReadyForP1 = finishWindowActive && this.finisherWinnerSide === 'p1';
+    const dlgSig = this.dialogueLine ? `${this.dialogueLine.speaker}:${this.dialogueLine.text}` : '';
 
-    const sig = `${this.round}|${timerVal}|${this.p1Wins}|${this.p2Wins}|${this.bannerText ?? ''}|${p1.spec.id}:${p1Hp}:${p1Guard}:${p1Meter}:${p1.comboCount}:${p1.isFlying}|${p2.spec.id}:${p2Hp}:${p2Guard}:${p2Meter}:${p2.comboCount}:${p2.isFlying}|${tagCd}|${fpsVal}|${directive ?? ''}|${winner ?? ''}`;
+    const impactFlash = this.impactFlashTimer > 0;
+    const cutId = this.cutInEvent ? this.cutInEvent.id : 0;
+
+    const sig = `${this.round}|${this.roundPhase}|${timerVal}|${this.p1Wins}|${this.p2Wins}|${this.bannerText ?? ''}|${dlgSig}|${nearbyPickupP1 ?? ''}|${finishWindowActive}:${finishReadyForP1}|${impactFlash ? 1 : 0}:${cutId}|${p1.spec.id}:${p1Hp}:${p1Guard}:${p1Meter}:${p1.comboCount}:${p1.isFlying}:${p1.awakened}:${p1.state}:${p1.heldPickup ?? ''}:${p1.zoneArmor.head},${p1.zoneArmor.chest},${p1.zoneArmor.limbs}|${p2.spec.id}:${p2Hp}:${p2Guard}:${p2Meter}:${p2.comboCount}:${p2.isFlying}:${p2.awakened}:${p2.state}:${p2.heldPickup ?? ''}:${p2.zoneArmor.head},${p2.zoneArmor.chest},${p2.zoneArmor.limbs}|${tagCd}|${fpsVal}|${directive ?? ''}|${winner ?? ''}`;
     if (!force && sig === this.lastHudSig) return;
     this.lastHudSig = sig;
 
@@ -1757,6 +2663,14 @@ export class CombatEngine {
       p1Wins: this.p1Wins,
       p2Wins: this.p2Wins,
       bannerText: this.bannerText,
+      dialogueLine: this.dialogueLine,
+      nearbyPickupP1,
+      finishWindowActive,
+      finishReadyForP1,
+      impactFlash,
+      cutInEvent: this.cutInEvent,
+      arcadeStage: this.matchConfig.arcadeStage,
+      arcadeTotalStages: this.matchConfig.arcadeTotalStages,
       p1: {
         id: p1.spec.id,
         name: p1.spec.name,
@@ -1772,6 +2686,11 @@ export class CombatEngine {
         isInvulnerable: p1.invulnTimer > 0,
         isFlying: p1.isFlying,
         canFly: p1.spec.canFly,
+        isStunned: p1.state === 'stunned',
+        awakened: p1.awakened,
+        skin: p1.skin,
+        heldPickup: p1.heldPickup,
+        armorIntegrity: { ...p1.zoneArmor },
         facing: p1.facing,
         alive: p1.alive,
       },
@@ -1790,6 +2709,11 @@ export class CombatEngine {
         isInvulnerable: p2.invulnTimer > 0,
         isFlying: p2.isFlying,
         canFly: p2.spec.canFly,
+        isStunned: p2.state === 'stunned',
+        awakened: p2.awakened,
+        skin: p2.skin,
+        heldPickup: p2.heldPickup,
+        armorIntegrity: { ...p2.zoneArmor },
         facing: p2.facing,
         alive: p2.alive,
       },
@@ -1822,6 +2746,7 @@ export class CombatEngine {
   public dispose(): void {
     this.disposed = true;
     this.clearBannerTimer();
+    this.clearDialogueTimer();
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
     window.removeEventListener('resize', this.handleResize);
@@ -1830,8 +2755,6 @@ export class CombatEngine {
     this.vfx?.dispose(this.scene);
     this.shadowTex?.dispose();
     this.glowTex?.dispose();
-    this.bloomPass?.dispose();
-    this.composer?.dispose();
     this.envRT?.dispose();
     this.renderer.dispose();
   }

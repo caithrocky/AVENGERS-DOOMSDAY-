@@ -40,12 +40,77 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
   const p1GuardPct = Math.max(0, Math.min(100, (hud.p1.guard / hud.p1.maxGuard) * 100));
   const p2GuardPct = Math.max(0, Math.min(100, (hud.p2.guard / hud.p2.maxGuard) * 100));
 
+  const speedLinesActive =
+    hud.impactFlash ||
+    Boolean(hud.cutInEvent) ||
+    hud.p1.isFlying ||
+    hud.p2.isFlying ||
+    hud.p1.awakened ||
+    hud.p2.awakened;
+
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-4 select-none">
+      {/* Anime Impact Flash Frame */}
+      {hud.impactFlash && (
+        <div className="pointer-events-none fixed inset-0 z-20 bg-white/30 mix-blend-screen" />
+      )}
+
+      {/* Radial Anime Speed-Lines Overlay */}
+      {speedLinesActive && (
+        <div
+          className="pointer-events-none fixed inset-0 z-0 opacity-30"
+          style={{
+            background:
+              'repeating-conic-gradient(from 0deg at 50% 50%, rgba(255,255,255,0.22) 0deg 1.1deg, transparent 1.1deg 9deg)',
+            WebkitMaskImage:
+              'radial-gradient(circle at 50% 50%, transparent 40%, rgba(0,0,0,0.85) 85%, #000 100%)',
+            maskImage:
+              'radial-gradient(circle at 50% 50%, transparent 40%, rgba(0,0,0,0.85) 85%, #000 100%)',
+          }}
+        />
+      )}
+
+      {/* Anime Ultimate / Finisher Cut-In Splash Panel */}
+      {hud.cutInEvent && (
+        <div
+          key={hud.cutInEvent.id}
+          className={`animate-anime-cutin pointer-events-none fixed inset-x-0 top-[24%] z-20 flex items-center justify-center px-3`}
+        >
+          <div
+            className="flex w-full max-w-2xl -skew-x-12 items-center gap-4 border-y-4 bg-[#070b14]/95 px-5 py-2.5 shadow-[0_18px_48px_rgba(0,0,0,0.92)]"
+            style={{ borderColor: hud.cutInEvent.color }}
+          >
+            {portraits[hud.cutInEvent.portraitId] && (
+              <div
+                className="h-16 w-20 sm:h-20 sm:w-24 shrink-0 overflow-hidden rounded-lg border-2 bg-slate-950"
+                style={{ borderColor: hud.cutInEvent.color }}
+              >
+                <img
+                  src={portraits[hud.cutInEvent.portraitId]}
+                  alt={hud.cutInEvent.speaker}
+                  className="h-full w-full skew-x-12 scale-110 object-cover"
+                />
+              </div>
+            )}
+            <div className="min-w-0 flex-1 skew-x-12">
+              <div
+                className="font-display text-[11px] font-black tracking-[0.26em]"
+                style={{ color: hud.cutInEvent.color }}
+              >
+                必殺技 · {hud.cutInEvent.speaker}
+              </div>
+              <div className="font-display truncate text-xl sm:text-3xl font-black italic tracking-wider text-white">
+                {hud.cutInEvent.moveName}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Top Broadcast Fight HUD matching Metallic Concept Art */}
-      <div className="flex items-start justify-between gap-2 sm:gap-3">
+      <div className="flex items-start justify-between gap-1.5 sm:gap-3">
         {/* Player 1 Cluster */}
-        <div className="flex flex-1 max-w-[44%] items-start gap-2 sm:gap-2.5">
+        <div className="flex flex-1 max-w-[42%] sm:max-w-[44%] items-start gap-2 sm:gap-2.5">
           {/* Beveled Electric-Blue Metallic Portrait Frame */}
           <div className="relative h-12 w-14 sm:h-15 sm:w-16 shrink-0 -skew-x-6 overflow-hidden rounded-lg border-2 border-sky-400 bg-[#090d16] shadow-[0_6px_18px_rgba(0,0,0,0.8)]">
             {portraits[hud.p1.id] && (
@@ -61,9 +126,19 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
             <div className="mb-1 flex items-center justify-between text-xs font-extrabold tracking-wider text-slate-100">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className="font-display truncate text-shadow-sm">{hud.p1.name}</span>
+                {hud.p1.awakened && (
+                  <span className="rounded border border-amber-300 bg-amber-500/25 px-1 py-0.2 text-[9px] font-black tracking-wider text-amber-200">
+                    覚醒 AWAKENED
+                  </span>
+                )}
                 {hud.p1.isFlying && (
                   <span className="rounded border border-sky-400/65 bg-sky-950/90 px-1 py-0.2 text-[9px] font-bold tracking-wider text-sky-300">
                     AIRBORNE
+                  </span>
+                )}
+                {hud.p1.isStunned && (
+                  <span className="rounded border border-amber-400/75 bg-amber-950/90 px-1 py-0.2 text-[9px] font-bold tracking-wider text-amber-200">
+                    BOUND
                   </span>
                 )}
               </div>
@@ -171,10 +246,16 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
                 <Pause className="h-3.5 w-3.5 fill-current" />
               </button>
               <span className="font-display text-2xl leading-none font-extrabold tabular-nums text-white">
-                {hud.timer}
+                {hud.mode === 'training' ? '∞' : hud.timer}
               </span>
               <span className="font-display mt-0.5 text-[8px] font-bold tracking-widest text-slate-300">
-                {hud.mode === '3v3' ? '3V3' : `ROUND ${hud.round}`}
+                {hud.mode === '3v3'
+                  ? '3V3'
+                  : hud.mode === 'arcade'
+                    ? `STAGE ${hud.arcadeStage ?? 1}/${hud.arcadeTotalStages ?? 3}`
+                    : hud.mode === 'training'
+                      ? 'DOJO'
+                      : `ROUND ${hud.round}`}
               </span>
             </div>
           </div>
@@ -209,9 +290,19 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
                 {hud.p2.hp}/{hud.p2.maxHp}
               </span>
               <div className="flex items-center gap-1.5 min-w-0">
+                {hud.p2.awakened && (
+                  <span className="rounded border border-amber-300 bg-amber-500/25 px-1 py-0.2 text-[9px] font-black tracking-wider text-amber-200">
+                    覚醒 AWAKENED
+                  </span>
+                )}
                 {hud.p2.isFlying && (
                   <span className="rounded border border-rose-400/65 bg-rose-950/90 px-1 py-0.2 text-[9px] font-bold tracking-wider text-rose-200">
                     AIRBORNE
+                  </span>
+                )}
+                {hud.p2.isStunned && (
+                  <span className="rounded border border-amber-400/75 bg-amber-950/90 px-1 py-0.2 text-[9px] font-bold tracking-wider text-amber-200">
+                    BOUND
                   </span>
                 )}
                 <span className="font-display truncate">{hud.p2.name}</span>
@@ -295,7 +386,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
         </div>
       </div>
 
-      {/* Upper-Third Announcement Banner & Fiery Gold Combo Callouts (keeps center fighters completely unobstructed) */}
+      {/* Upper-Third Announcement Banner, Rivalry Dialogue & Fiery Gold Combo Callouts */}
       <div className="flex flex-1 flex-col items-center justify-start pt-2">
         {hud.bannerText && (
           <div
@@ -305,6 +396,22 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
             <span className="font-display text-base sm:text-xl font-extrabold tracking-widest text-amber-300">
               {hud.bannerText}
             </span>
+          </div>
+        )}
+
+        {hud.dialogueLine && (
+          <div
+            data-testid="rivalry-dialogue"
+            className={`mt-1.5 max-w-xl rounded-lg border px-4 py-1.5 text-center shadow-lg ${
+              hud.dialogueLine.side === 'p1'
+                ? 'border-sky-400/60 bg-[#090d16]/92 text-sky-100'
+                : 'border-rose-400/60 bg-[#090d16]/92 text-rose-100'
+            }`}
+          >
+            <span className="font-display mr-2 text-[10px] font-extrabold tracking-widest text-amber-300">
+              {hud.dialogueLine.speaker}:
+            </span>
+            <span className="text-xs font-medium italic">&ldquo;{hud.dialogueLine.text}&rdquo;</span>
           </div>
         )}
 
@@ -349,15 +456,23 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
       {/* Projected 3D->2D Floating Damage Numbers & Combat Callouts */}
       {popups.map((p) => {
         const colorClass =
-          p.kind === 'ultimate'
-            ? 'text-amber-300 text-2xl sm:text-3xl'
-            : p.kind === 'break'
-              ? 'text-orange-400 text-lg sm:text-xl'
-              : p.kind === 'heavy'
-                ? 'text-yellow-300 text-xl sm:text-2xl'
-                : p.kind === 'block'
-                  ? 'text-sky-300 text-sm sm:text-base'
-                  : 'text-white text-base sm:text-lg';
+          p.kind === 'finisher'
+            ? 'text-red-400 text-2xl sm:text-3xl'
+            : p.kind === 'parry'
+              ? 'text-cyan-300 text-xl sm:text-2xl italic'
+              : p.kind === 'awaken'
+                ? 'text-amber-300 text-xl sm:text-2xl italic'
+                : p.kind === 'bleed'
+                  ? 'text-rose-500 text-sm sm:text-base'
+                  : p.kind === 'ultimate'
+                    ? 'text-amber-300 text-2xl sm:text-3xl'
+                    : p.kind === 'break'
+                      ? 'text-orange-400 text-lg sm:text-xl'
+                      : p.kind === 'heavy'
+                        ? 'text-yellow-300 text-xl sm:text-2xl'
+                        : p.kind === 'block'
+                          ? 'text-sky-300 text-sm sm:text-base'
+                          : 'text-white text-base sm:text-lg';
         return (
           <div
             key={p.id}

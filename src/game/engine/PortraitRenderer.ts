@@ -20,7 +20,7 @@ export function captureFighterPortraits(
     return cachedPortraits as Record<FighterId, string>;
   }
 
-  const size = 256;
+  const size = 128;
   const rt = new THREE.WebGLRenderTarget(size, size, {
     format: THREE.RGBAFormat,
     type: THREE.UnsignedByteType,
@@ -34,12 +34,12 @@ export function captureFighterPortraits(
   const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20);
   const headPos = new THREE.Vector3();
 
-  const key = new THREE.DirectionalLight(0xfff4e0, 2.85);
+  const key = new THREE.DirectionalLight(0xfff4e0, 3.15);
   key.position.set(2.2, 3.0, 2.6);
-  const frontFill = new THREE.DirectionalLight(0xe2e8f0, 1.25);
+  const frontFill = new THREE.DirectionalLight(0xe2e8f0, 1.45);
   frontFill.position.set(0.2, 1.9, 2.8);
-  const fill = new THREE.HemisphereLight(0xbae6fd, 0x1e293b, 1.85);
-  const rim = new THREE.DirectionalLight(0x38bdf8, 2.2);
+  const fill = new THREE.HemisphereLight(0xbae6fd, 0x1e293b, 1.95);
+  const rim = new THREE.DirectionalLight(0x38bdf8, 2.4);
   rim.position.set(-2.2, 2.2, -2.0);
   tempScene.add(key, frontFill, fill, rim);
 
@@ -70,7 +70,7 @@ export function captureFighterPortraits(
 
   void (async () => {
   for (const spec of missing) {
-    const rig = new FighterRig(spec, shadowTex);
+    const rig = new FighterRig(spec, shadowTex, 'classic');
     rig.contactShadow.visible = false;
     rig.setAnimationState('idle', null);
     rig.update(0.35, 0.28, 0, false, 0);
@@ -115,11 +115,11 @@ export function captureFighterPortraits(
         size * 0.7,
       );
       grad.addColorStop(0, 'rgba(0,0,0,0)');
-      grad.addColorStop(1, 'rgba(2,6,23,0.62)');
+      grad.addColorStop(1, 'rgba(2,6,23,0.58)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, size, size);
 
-      cachedPortraits[spec.id] = canvas.toDataURL('image/webp', 0.92);
+      cachedPortraits[spec.id] = canvas.toDataURL('image/png');
     }
 
     tempScene.remove(rig.rootGroup);

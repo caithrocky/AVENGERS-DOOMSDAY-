@@ -2,8 +2,32 @@ import * as THREE from 'three';
 import skyBifrostUrl from '../../assets/images/skybox_bifrost_1797431967809.jpg';
 import skyCitadelUrl from '../../assets/images/skybox_citadel_1797431968454.jpg';
 import skyHelicarrierUrl from '../../assets/images/skybox_helicarrier_1797431968155.jpg';
-import type { ArenaId, ArenaSpec, GraphicsPreset } from '../types';
+import type { ArenaId, ArenaSpec, GraphicsPreset, GroundPickupKind } from '../types';
+import {
+  attachAnimeOutline,
+  createAnimeSanctumSkyboxTexture,
+  getAnimeToonGradientMap,
+} from './AnimeShader';
 import { createArenaTextures } from './ProceduralTextures';
+
+export interface DestructibleProp {
+  id: number;
+  x: number;
+  hp: number;
+  maxHp: number;
+  broken: boolean;
+  intactGroup: THREE.Group;
+  ruinGroup: THREE.Group;
+  dropKind: GroundPickupKind;
+}
+
+export interface GroundPickupItem {
+  id: number;
+  kind: GroundPickupKind;
+  x: number;
+  active: boolean;
+  mesh: THREE.Group;
+}
 
 export interface BuiltArena {
   group: THREE.Group;
@@ -11,11 +35,14 @@ export interface BuiltArena {
   flashLight: THREE.PointLight;
   setShadowQuality: (preset: GraphicsPreset, isSoftwareGl: boolean) => void;
   updateShadowFocus: (midX: number) => void;
+  damagePropNear: (x: number, damage: number) => { broke: boolean; propX: number; dropKind: GroundPickupKind } | null;
+  findNearestPickup: (x: number, maxDist: number) => GroundPickupKind | null;
+  collectNearestPickup: (x: number, maxDist: number) => { kind: GroundPickupKind; x: number } | null;
   update: (elapsed: number) => void;
   dispose: () => void;
 }
 
-const SKY_URLS: Record<ArenaId, string> = {
+const SKY_URLS: Record<Exclude<ArenaId, 'neo_sanctum'>, string> = {
   citadel: skyCitadelUrl,
   helicarrier: skyHelicarrierUrl,
   bifrost: skyBifrostUrl,
@@ -27,7 +54,10 @@ const cachedSkyTextures = new Map<ArenaId, THREE.Texture>();
 function getSkyboxTexture(id: ArenaId, maxAnisotropy: number): THREE.Texture {
   const existing = cachedSkyTextures.get(id);
   if (existing) return existing;
-  const tex = skyLoader.load(SKY_URLS[id]);
+  const tex =
+    id === 'neo_sanctum'
+      ? createAnimeSanctumSkyboxTexture(maxAnisotropy)
+      : skyLoader.load(SKY_URLS[id]);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = Math.min(8, maxAnisotropy);
   cachedSkyTextures.set(id, tex);
@@ -158,28 +188,35 @@ export function buildArena(
   group.add(apronMesh);
   disposables.push(apronGeo, apronMat);
 
+  const toonGrad = getAnimeToonGradientMap();
+
   // Beveled outer bronze/steel rim ring framing the combat floor
-  const trimGoldMat = new THREE.MeshStandardMaterial({
-    color: spec.id === 'helicarrier' ? '#64748b' : '#b48a28',
-    metalness: 0.88,
-    roughness: 0.28,
+  const trimGoldMat = new THREE.MeshToonMaterial({
+    color:
+      spec.id === 'helicarrier'
+        ? '#64748b'
+        : spec.id === 'neo_sanctum'
+          ? '#e11d48'
+          : '#d4a334',
+    gradientMap: toonGrad,
   });
-  const darkStoneMat = new THREE.MeshStandardMaterial({
-    color: '#1e2430',
-    bumpMap: texSet.floorBumpMap,
-    bumpScale: 0.035,
-    roughness: 0.72,
-    metalness: 0.22,
+  const darkStoneMat = new THREE.MeshToonMaterial({
+    color: spec.id === 'neo_sanctum' ? '#2e294e' : '#1e2430',
+    gradientMap: toonGrad,
   });
-  const basaltMat = new THREE.MeshStandardMaterial({
-    color: spec.id === 'citadel' ? '#141c24' : '#1b1632',
-    roughness: 0.76,
-    metalness: 0.26,
+  const basaltMat = new THREE.MeshToonMaterial({
+    color:
+      spec.id === 'citadel'
+        ? '#141c24'
+        : spec.id === 'neo_sanctum'
+          ? '#3b1d45'
+          : '#1b1632',
+    gradientMap: toonGrad,
   });
   const accentMat = new THREE.MeshBasicMaterial({
     color: spec.accentGlowColor,
     transparent: true,
-    opacity: 0.4,
+    opacity: 0.45,
   });
   disposables.push(trimGoldMat, darkStoneMat, basaltMat, accentMat);
 
@@ -287,8 +324,54 @@ export function buildArena(
       const barrier = new THREE.Mesh(barrierGeo, darkStoneMat);
       barrier.position.set(bx, 0.28, -5.6);
       barrier.rotation.x = -0.25;
+      attachAnimeOutline(barrier, 0.025, '#06080f');
       group.add(barrier);
     }
+  } else if (spec.id === 'neo_sanctum') {
+    // Anime Neo-Tokyo Sanctum: Crimson Torii flank shrines + hovering shrine boulders
+    const pillarGeo = new THREE.CylinderGeometry(0.24, 0.3, 4.2, 12);
+    const beamGeo = new THREE.BoxGeometry(3.8, 0.34, 0.42);
+    const subBeamGeo = new THREE.BoxGeometry(3.2, 0.22, 0.32);
+    disposables.push(pillarGeo, beamGeo, subBeamGeo);
+
+    for (const [tx, tz, ry] of [
+      [-12.6, -5.8, 0.36],
+      [12.6, -5.8, -0.36],
+    ] as Array<[number, number, number]>) {
+      const torii = new THREE.Group();
+      torii.position.set(tx, 0, tz);
+      torii.rotation.y = ry;
+      const pL = new THREE.Mesh(pillarGeo, trimGoldMat);
+      pL.position.set(-1.15, 2.1, 0);
+      attachAnimeOutline(pL, 0.03, '#06080f');
+      const pR = new THREE.Mesh(pillarGeo, trimGoldMat);
+      pR.position.set(1.15, 2.1, 0);
+      attachAnimeOutline(pR, 0.03, '#06080f');
+      const topB = new THREE.Mesh(beamGeo, trimGoldMat);
+      topB.position.set(0, 4.1, 0);
+      attachAnimeOutline(topB, 0.03, '#06080f');
+      const subB = new THREE.Mesh(subBeamGeo, darkStoneMat);
+      subB.position.set(0, 3.35, 0);
+      attachAnimeOutline(subB, 0.025, '#06080f');
+      torii.add(pL, pR, topB, subB);
+      group.add(torii);
+    }
+
+    const sakuraBoulders: Array<[number, number, number, number]> = [
+      [-11.8, 4.8, -14, 0.72],
+      [11.8, 4.8, -14, 0.72],
+      [-14.8, 2.6, -11, 0.54],
+      [14.8, 2.6, -11, 0.54],
+    ];
+    sakuraBoulders.forEach(([fx, fy, fz, radius], idx) => {
+      const geo = createWeatheredBoulderGeo(radius, idx * 2.3);
+      const b = new THREE.Mesh(geo, basaltMat);
+      b.position.set(fx, fy, fz);
+      attachAnimeOutline(b, 0.028, '#06080f');
+      group.add(b);
+      disposables.push(geo);
+      floatingBoulders.push({ mesh: b, baseY: fy, phase: idx * 1.5 });
+    });
   } else {
     // Cosmic Bifrost: Outer golden astrolabe rings + floating Asgardian boulders
     for (const [radius, tube, zOff, mat] of [
@@ -313,13 +396,224 @@ export function buildArena(
       const geo = createWeatheredBoulderGeo(radius, idx * 1.9);
       const b = new THREE.Mesh(geo, basaltMat);
       b.position.set(fx, fy, fz);
+      attachAnimeOutline(b, 0.028, '#06080f');
       group.add(b);
       disposables.push(geo);
       floatingBoulders.push({ mesh: b, baseY: fy, phase: idx * 1.4 });
     });
   }
 
-  // 4. GPU-Animated Warm Embers & Sparks (Citadel fire embers + sky dust)
+  // 3B. Destructible Ground Features (stay ruined until match ends!) & Ground Material Pickups
+  const destructibleProps: DestructibleProp[] = [];
+  const groundPickups: GroundPickupItem[] = [];
+  let propSeq = 1;
+  let pickupSeq = 1;
+
+  const spawnPickupMesh = (kind: GroundPickupKind, x: number, z = 0.08): void => {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    let geo: THREE.BufferGeometry;
+    let mat: THREE.Material;
+    if (kind === 'steel_beam') {
+      geo = new THREE.BoxGeometry(0.95, 0.14, 0.16);
+      mat = new THREE.MeshToonMaterial({ color: '#94a3b8', gradientMap: toonGrad });
+    } else if (kind === 'crystal_shard') {
+      geo = new THREE.OctahedronGeometry(0.28, 0);
+      mat = new THREE.MeshToonMaterial({
+        color: '#38bdf8',
+        emissive: '#0284c7',
+        emissiveIntensity: 0.35,
+        gradientMap: toonGrad,
+      });
+    } else if (kind === 'metal_crate') {
+      geo = new THREE.BoxGeometry(0.46, 0.38, 0.44);
+      mat = new THREE.MeshToonMaterial({ color: '#64748b', gradientMap: toonGrad });
+    } else {
+      geo = new THREE.DodecahedronGeometry(0.28, 0);
+      mat = new THREE.MeshToonMaterial({ color: '#78716c', gradientMap: toonGrad });
+    }
+    const itemMesh = new THREE.Mesh(geo, mat);
+    itemMesh.position.y = kind === 'metal_crate' ? 0.19 : 0.16;
+    itemMesh.castShadow = true;
+    attachAnimeOutline(itemMesh, 0.018, '#06080f');
+    g.add(itemMesh);
+
+    const ringGeo = new THREE.RingGeometry(0.34, 0.42, 24);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: '#f59e0b',
+      transparent: true,
+      opacity: 0.48,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.025;
+    g.add(ring);
+
+    group.add(g);
+    disposables.push(geo, mat, ringGeo, ringMat);
+    groundPickups.push({ id: pickupSeq++, kind, x, active: true, mesh: g });
+  };
+
+  const propPositions = [-5.8, -1.9, 1.9, 5.8];
+  const crystalMat = new THREE.MeshToonMaterial({
+    color: '#38bdf8',
+    emissive: '#0369a1',
+    emissiveIntensity: 0.32,
+    gradientMap: toonGrad,
+  });
+  const lanternGlowMat = new THREE.MeshBasicMaterial({
+    color: '#fbbf24',
+  });
+  disposables.push(crystalMat, lanternGlowMat);
+
+  for (let i = 0; i < propPositions.length; i++) {
+    const px = propPositions[i];
+    const pz = -1.75;
+    const intact = new THREE.Group();
+    intact.position.set(px, 0, pz);
+    const ruin = new THREE.Group();
+    ruin.position.set(px, 0, pz);
+    ruin.visible = false;
+
+    let dropKind: GroundPickupKind = 'stone_chunk';
+    if (spec.id === 'helicarrier') {
+      dropKind = i % 2 === 0 ? 'metal_crate' : 'steel_beam';
+      const crateGeo = new THREE.BoxGeometry(0.76, 0.72, 0.68);
+      const crateMesh = new THREE.Mesh(crateGeo, darkStoneMat);
+      crateMesh.position.y = 0.36;
+      crateMesh.castShadow = true;
+      attachAnimeOutline(crateMesh, 0.022, '#06080f');
+      intact.add(crateMesh);
+      const capStrip = new THREE.BoxGeometry(0.78, 0.1, 0.7);
+      const stripMesh = new THREE.Mesh(capStrip, trimGoldMat);
+      stripMesh.position.y = 0.68;
+      attachAnimeOutline(stripMesh, 0.016, '#06080f');
+      intact.add(stripMesh);
+
+      const crushedGeo = new THREE.BoxGeometry(0.84, 0.18, 0.76);
+      const crushed = new THREE.Mesh(crushedGeo, darkStoneMat);
+      crushed.position.y = 0.09;
+      crushed.rotation.y = 0.3;
+      attachAnimeOutline(crushed, 0.018, '#06080f');
+      ruin.add(crushed);
+      const bentBeamGeo = new THREE.BoxGeometry(0.72, 0.1, 0.12);
+      const bentBeam = new THREE.Mesh(bentBeamGeo, trimGoldMat);
+      bentBeam.position.set(0.14, 0.16, 0.12);
+      bentBeam.rotation.set(0.2, 0.5, -0.25);
+      attachAnimeOutline(bentBeam, 0.015, '#06080f');
+      ruin.add(bentBeam);
+      disposables.push(crateGeo, capStrip, crushedGeo, bentBeamGeo);
+    } else if (spec.id === 'neo_sanctum') {
+      dropKind = i % 2 === 0 ? 'crystal_shard' : 'stone_chunk';
+      const pedGeo = new THREE.CylinderGeometry(0.22, 0.3, 0.72, 6);
+      const ped = new THREE.Mesh(pedGeo, darkStoneMat);
+      ped.position.y = 0.36;
+      ped.castShadow = true;
+      attachAnimeOutline(ped, 0.02, '#06080f');
+      const boxGeo = new THREE.BoxGeometry(0.42, 0.36, 0.42);
+      const lanternBox = new THREE.Mesh(boxGeo, lanternGlowMat);
+      lanternBox.position.y = 0.88;
+      attachAnimeOutline(lanternBox, 0.018, '#06080f');
+      const roofGeo = new THREE.ConeGeometry(0.48, 0.3, 4);
+      const roof = new THREE.Mesh(roofGeo, trimGoldMat);
+      roof.position.y = 1.18;
+      roof.rotation.y = Math.PI / 4;
+      attachAnimeOutline(roof, 0.02, '#06080f');
+      intact.add(ped, lanternBox, roof);
+
+      const stumpGeo = new THREE.CylinderGeometry(0.26, 0.32, 0.24, 6);
+      const stump = new THREE.Mesh(stumpGeo, darkStoneMat);
+      stump.position.y = 0.12;
+      attachAnimeOutline(stump, 0.018, '#06080f');
+      const fallenRoof = new THREE.Mesh(roofGeo.clone(), trimGoldMat);
+      fallenRoof.position.set(0.32, 0.14, 0.18);
+      fallenRoof.rotation.set(0.4, 0.2, 0.65);
+      attachAnimeOutline(fallenRoof, 0.018, '#06080f');
+      ruin.add(stump, fallenRoof);
+      disposables.push(pedGeo, boxGeo, roofGeo, stumpGeo, fallenRoof.geometry);
+    } else if (spec.id === 'bifrost') {
+      dropKind = 'crystal_shard';
+      const obeliskGeo = new THREE.ConeGeometry(0.36, 1.45, 5);
+      const obelisk = new THREE.Mesh(obeliskGeo, crystalMat);
+      obelisk.position.y = 0.72;
+      obelisk.castShadow = true;
+      attachAnimeOutline(obelisk, 0.022, '#06080f');
+      intact.add(obelisk);
+      const plinthGeo = new THREE.CylinderGeometry(0.42, 0.5, 0.24, 6);
+      const plinth = new THREE.Mesh(plinthGeo, trimGoldMat);
+      plinth.position.y = 0.12;
+      attachAnimeOutline(plinth, 0.018, '#06080f');
+      intact.add(plinth);
+
+      const stumpGeo = new THREE.CylinderGeometry(0.34, 0.48, 0.24, 6);
+      const stump = new THREE.Mesh(stumpGeo, darkStoneMat);
+      stump.position.y = 0.12;
+      attachAnimeOutline(stump, 0.018, '#06080f');
+      ruin.add(stump);
+      const shardGeo = new THREE.OctahedronGeometry(0.18, 0);
+      const s1 = new THREE.Mesh(shardGeo, crystalMat);
+      s1.position.set(-0.22, 0.12, 0.2);
+      const s2 = new THREE.Mesh(shardGeo, crystalMat);
+      s2.position.set(0.24, 0.1, -0.14);
+      ruin.add(s1, s2);
+      disposables.push(obeliskGeo, plinthGeo, stumpGeo, shardGeo);
+    } else {
+      dropKind = i % 2 === 0 ? 'stone_chunk' : 'steel_beam';
+      const colGeo = new THREE.CylinderGeometry(0.28, 0.34, 1.28, 8);
+      const col = new THREE.Mesh(colGeo, darkStoneMat);
+      col.position.y = 0.64;
+      col.castShadow = true;
+      attachAnimeOutline(col, 0.022, '#06080f');
+      intact.add(col);
+      const capRingGeo = new THREE.CylinderGeometry(0.38, 0.32, 0.18, 8);
+      const capRing = new THREE.Mesh(capRingGeo, trimGoldMat);
+      capRing.position.y = 1.28;
+      attachAnimeOutline(capRing, 0.018, '#06080f');
+      intact.add(capRing);
+
+      const baseStumpGeo = new THREE.CylinderGeometry(0.3, 0.36, 0.26, 7);
+      const stump = new THREE.Mesh(baseStumpGeo, darkStoneMat);
+      stump.position.y = 0.13;
+      attachAnimeOutline(stump, 0.018, '#06080f');
+      ruin.add(stump);
+      const rubbleGeo = new THREE.DodecahedronGeometry(0.18, 0);
+      const r1 = new THREE.Mesh(rubbleGeo, basaltMat);
+      r1.position.set(0.25, 0.12, 0.22);
+      const r2 = new THREE.Mesh(rubbleGeo, basaltMat);
+      r2.position.set(-0.28, 0.1, 0.15);
+      ruin.add(r1, r2);
+      disposables.push(colGeo, capRingGeo, baseStumpGeo, rubbleGeo);
+    }
+
+    group.add(intact);
+    group.add(ruin);
+    destructibleProps.push({
+      id: propSeq++,
+      x: px,
+      hp: 85,
+      maxHp: 85,
+      broken: false,
+      intactGroup: intact,
+      ruinGroup: ruin,
+      dropKind,
+    });
+  }
+
+  // Initial ground materials already lying ready near combat zones (clear of -3.6/+3.6 spawns)
+  spawnPickupMesh(
+    spec.id === 'helicarrier'
+      ? 'steel_beam'
+      : spec.id === 'bifrost' || spec.id === 'neo_sanctum'
+        ? 'crystal_shard'
+        : 'stone_chunk',
+    -5.2,
+    0.25,
+  );
+  spawnPickupMesh(spec.id === 'helicarrier' ? 'metal_crate' : 'stone_chunk', 5.2, 0.25);
+
+  // 4. GPU-Animated Warm Embers, Sparks & Sakura Petals
   const emberCount = 128;
   const emberSeeds = new Float32Array(emberCount * 3);
   const emberPositions = new Float32Array(emberCount * 3);
@@ -335,7 +629,12 @@ export function buildArena(
   emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPositions, 3));
   emberGeo.setAttribute('aSeed', new THREE.BufferAttribute(emberSeeds, 3));
 
-  const emberColor = spec.id === 'citadel' ? '#fb923c' : spec.accentGlowColor;
+  const emberColor =
+    spec.id === 'citadel'
+      ? '#fb923c'
+      : spec.id === 'neo_sanctum'
+        ? '#fda4af'
+        : spec.accentGlowColor;
   const emberMat = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
@@ -441,6 +740,53 @@ export function buildArena(
       keyLight.target.position.set(midX, 1.0, 0);
       keyLight.target.updateMatrixWorld();
     },
+    damagePropNear: (x: number, damage: number) => {
+      for (const prop of destructibleProps) {
+        if (prop.broken) continue;
+        if (Math.abs(prop.x - x) <= 1.55) {
+          prop.hp = Math.max(0, prop.hp - damage);
+          if (prop.hp <= 0) {
+            prop.broken = true;
+            prop.intactGroup.visible = false;
+            prop.ruinGroup.visible = true;
+            spawnPickupMesh(prop.dropKind, prop.x + (Math.random() - 0.5) * 0.5, 0.12);
+            return { broke: true, propX: prop.x, dropKind: prop.dropKind };
+          }
+          prop.intactGroup.rotation.z = (Math.random() - 0.5) * 0.12;
+          return { broke: false, propX: prop.x, dropKind: prop.dropKind };
+        }
+      }
+      return null;
+    },
+    findNearestPickup: (x: number, maxDist: number) => {
+      let best: GroundPickupItem | null = null;
+      let bestD = maxDist;
+      for (const item of groundPickups) {
+        if (!item.active) continue;
+        const d = Math.abs(item.x - x);
+        if (d <= bestD) {
+          bestD = d;
+          best = item;
+        }
+      }
+      return best ? best.kind : null;
+    },
+    collectNearestPickup: (x: number, maxDist: number) => {
+      let best: GroundPickupItem | null = null;
+      let bestD = maxDist;
+      for (const item of groundPickups) {
+        if (!item.active) continue;
+        const d = Math.abs(item.x - x);
+        if (d <= bestD) {
+          bestD = d;
+          best = item;
+        }
+      }
+      if (!best) return null;
+      best.active = false;
+      best.mesh.visible = false;
+      return { kind: best.kind, x: best.x };
+    },
     update: (elapsed: number) => {
       emberMat.uniforms.uTime.value = elapsed;
 
@@ -454,6 +800,10 @@ export function buildArena(
         b.mesh.position.y = b.baseY + Math.sin(elapsed * 0.85 + b.phase) * 0.28;
         b.mesh.rotation.y = elapsed * 0.12 + b.phase;
         b.mesh.rotation.x = Math.sin(elapsed * 0.4 + b.phase) * 0.08;
+      }
+      for (const item of groundPickups) {
+        if (!item.active) continue;
+        item.mesh.children[1].rotation.z = elapsed * 2.2;
       }
 
       if (flashLight.intensity > 0.01) {

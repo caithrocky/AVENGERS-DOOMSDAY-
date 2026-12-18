@@ -19,6 +19,8 @@ export class InputManager {
     ultimate: false,
     tag: false,
     flyToggle: false,
+    pickup: false,
+    finisher: false,
   };
 
   private readonly onKeyDown = (e: KeyboardEvent) => {
@@ -30,9 +32,11 @@ export class InputManager {
 
     if (e.code === 'KeyJ') this.latched.light = true;
     if (e.code === 'KeyK') this.latched.heavy = true;
-    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyE') {
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
       this.latched.dodge = true;
     }
+    if (e.code === 'KeyE') this.latched.pickup = true;
+    if (e.code === 'KeyR') this.latched.finisher = true;
     if (e.code === 'KeyU') this.latched.special = true;
     if (e.code === 'KeyI') this.latched.ultimate = true;
     if (e.code === 'KeyQ' || e.code === 'KeyT') this.latched.tag = true;
@@ -76,7 +80,16 @@ export class InputManager {
   }
 
   public triggerAction(
-    action: 'light' | 'heavy' | 'dodge' | 'special' | 'ultimate' | 'tag' | 'flyToggle',
+    action:
+      | 'light'
+      | 'heavy'
+      | 'dodge'
+      | 'special'
+      | 'ultimate'
+      | 'tag'
+      | 'flyToggle'
+      | 'pickup'
+      | 'finisher',
   ): void {
     this.latched[action] = true;
   }
@@ -105,6 +118,8 @@ export class InputManager {
       specialPressed: this.latched.special,
       ultimatePressed: this.latched.ultimate,
       tagPressed: this.latched.tag,
+      pickupPressed: this.latched.pickup,
+      finisherPressed: this.latched.finisher,
     };
 
     this.latched.light = false;
@@ -114,6 +129,8 @@ export class InputManager {
     this.latched.ultimate = false;
     this.latched.tag = false;
     this.latched.flyToggle = false;
+    this.latched.pickup = false;
+    this.latched.finisher = false;
 
     return snapshot;
   }

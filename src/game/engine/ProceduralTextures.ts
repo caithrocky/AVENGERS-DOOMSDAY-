@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { ArenaId } from '../types';
 import {
   applyCavityAoToAlbedo,
   bakeRoughnessFromHeight,
@@ -165,15 +166,32 @@ function paintSkinDetail(
   rx: number,
   ry: number,
 ): void {
-  for (let i = 0; i < 950; i++) {
+  // Subtle warm subsurface flush across cheeks & nose bridge
+  for (const offsetX of [-rx * 0.42, 0, rx * 0.42]) {
+    const flush = ctx.createRadialGradient(cx + offsetX, cy + ry * 0.06, 4, cx + offsetX, cy + ry * 0.06, rx * 0.42);
+    flush.addColorStop(0, 'rgba(176, 68, 52, 0.14)');
+    flush.addColorStop(1, 'rgba(176, 68, 52, 0)');
+    ctx.fillStyle = flush;
+    ctx.beginPath();
+    ctx.ellipse(cx + offsetX, cy + ry * 0.06, rx * 0.42, ry * 0.28, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Fine organic skin pores, freckles & micro-variation
+  for (let i = 0; i < 1650; i++) {
     const a = Math.abs((Math.sin(i * 19.13) * 43758.5453) % 1) * Math.PI * 2;
     const r = Math.sqrt(Math.abs((Math.sin(i * 43.71) * 43758.5453) % 1));
     const px = cx + Math.cos(a) * rx * r;
     const py = cy + Math.sin(a) * ry * r;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(115, 58, 42, 0.09)' : 'rgba(255, 224, 204, 0.07)';
-    ctx.fillRect(px, py, 2, 2);
+    ctx.fillStyle =
+      i % 5 === 0
+        ? 'rgba(98, 42, 28, 0.13)'
+        : i % 2 === 0
+          ? 'rgba(130, 68, 48, 0.11)'
+          : 'rgba(255, 224, 200, 0.08)';
+    ctx.fillRect(px, py, i % 4 === 0 ? 2.4 : 1.6, i % 4 === 0 ? 2.4 : 1.6);
     if (hCtx) {
-      hCtx.fillStyle = i % 2 === 0 ? 'rgba(105,105,105,0.25)' : 'rgba(145,145,145,0.2)';
+      hCtx.fillStyle = i % 2 === 0 ? 'rgba(96,96,96,0.28)' : 'rgba(150,150,150,0.22)';
       hCtx.fillRect(px, py, 2, 2);
     }
   }
@@ -1104,6 +1122,31 @@ export function getCharacterSkinTextures(): CharacterSkinTextures {
       x.fill();
     }
 
+    // Jawline stubble shadow & nasolabial crease lines for lifelike adult realism
+    if (!opts.helmet || opts.helmet === 'loki' || opts.helmet === 'magneto') {
+      const stubbleG = x.createLinearGradient(256, 286, 256, 398);
+      stubbleG.addColorStop(0, 'rgba(32, 24, 22, 0)');
+      stubbleG.addColorStop(0.55, 'rgba(32, 24, 22, 0.14)');
+      stubbleG.addColorStop(1, 'rgba(24, 18, 16, 0.28)');
+      x.fillStyle = stubbleG;
+      x.beginPath();
+      x.moveTo(176, 286);
+      x.lineTo(336, 286);
+      x.lineTo(318, 384);
+      x.quadraticCurveTo(256, 412, 194, 384);
+      x.closePath();
+      x.fill();
+    }
+
+    x.strokeStyle = 'rgba(85, 38, 28, 0.26)';
+    x.lineWidth = 2.4;
+    x.beginPath();
+    x.moveTo(234, 282);
+    x.quadraticCurveTo(222, 312, 226, 338);
+    x.moveTo(278, 282);
+    x.quadraticCurveTo(290, 312, 286, 338);
+    x.stroke();
+
     x.strokeStyle = opts.browsHex;
     x.lineWidth = 6.5;
     x.lineCap = 'round';
@@ -1116,29 +1159,41 @@ export function getCharacterSkinTextures(): CharacterSkinTextures {
 
     for (const ex of [216, 296]) {
       const sock = x.createRadialGradient(ex, 236, 4, ex, 236, 24);
-      sock.addColorStop(0, 'rgba(60, 28, 20, 0.35)');
-      sock.addColorStop(1, 'rgba(60, 28, 20, 0)');
+      sock.addColorStop(0, 'rgba(46, 22, 16, 0.44)');
+      sock.addColorStop(1, 'rgba(46, 22, 16, 0)');
       x.fillStyle = sock;
       x.beginPath();
       x.ellipse(ex, 236, 24, 14, 0, 0, Math.PI * 2);
       x.fill();
 
-      x.fillStyle = '#f8fafc';
+      // Natural warm sclera instead of stark pure-white sticker eyes
+      x.fillStyle = '#edeae6';
       x.beginPath();
-      x.ellipse(ex, 236, 16, 7.5, 0, 0, Math.PI * 2);
+      x.ellipse(ex, 236, 15.5, 6.8, 0, 0, Math.PI * 2);
       x.fill();
       x.fillStyle = opts.irisHex;
       x.beginPath();
-      x.arc(ex, 236, 6.2, 0, Math.PI * 2);
+      x.arc(ex, 236, 5.8, 0, Math.PI * 2);
       x.fill();
-      x.fillStyle = '#090d16';
+      // Subtle limbal iris ring
+      x.strokeStyle = 'rgba(10, 14, 22, 0.65)';
+      x.lineWidth = 1.6;
+      x.stroke();
+      x.fillStyle = '#070a12';
       x.beginPath();
-      x.arc(ex, 236, 2.8, 0, Math.PI * 2);
+      x.arc(ex, 236, 2.7, 0, Math.PI * 2);
       x.fill();
       x.fillStyle = '#ffffff';
       x.beginPath();
-      x.arc(ex - 2, 234, 1.4, 0, Math.PI * 2);
+      x.arc(ex - 1.8, 234, 1.3, 0, Math.PI * 2);
       x.fill();
+      // Upper lash crease shadow
+      x.strokeStyle = 'rgba(30, 14, 10, 0.72)';
+      x.lineWidth = 2.6;
+      x.beginPath();
+      x.moveTo(ex - 16, 234);
+      x.quadraticCurveTo(ex, 227, ex + 16, 234);
+      x.stroke();
     }
 
     if (opts.mindStone) {
@@ -1172,13 +1227,13 @@ export function getCharacterSkinTextures(): CharacterSkinTextures {
     } else {
       x.fillStyle = opts.lipsHex ?? '#8b4d3b';
       x.beginPath();
-      x.ellipse(256, 336, 22, 6.5, 0, 0, Math.PI * 2);
+      x.ellipse(256, 336, 21, 5.8, 0, 0, Math.PI * 2);
       x.fill();
-      x.strokeStyle = 'rgba(48, 18, 14, 0.55)';
+      x.strokeStyle = 'rgba(48, 18, 14, 0.6)';
       x.lineWidth = 2;
       x.beginPath();
       x.moveTo(234, 336);
-      x.quadraticCurveTo(256, 340, 278, 336);
+      x.quadraticCurveTo(256, 339, 278, 336);
       x.stroke();
       if (opts.goatee) {
         x.fillStyle = '#1e293b';
@@ -1842,7 +1897,7 @@ export function createArenaTextures(
   _primaryHex: string,
   accentHex: string,
   maxAnisotropy: number,
-  style: 'citadel' | 'helicarrier' | 'bifrost',
+  style: ArenaId,
 ): ArenaTextureSet {
   const [floorCanvas, ctx] = makeCanvas(1024, 1024);
 
@@ -1855,6 +1910,10 @@ export function createArenaTextures(
     radBg.addColorStop(0, '#2e214d');
     radBg.addColorStop(0.65, '#19142c');
     radBg.addColorStop(1, '#090814');
+  } else if (style === 'neo_sanctum') {
+    radBg.addColorStop(0, '#30142a');
+    radBg.addColorStop(0.62, '#1a1124');
+    radBg.addColorStop(1, '#0b0714');
   } else {
     radBg.addColorStop(0, '#272934');
     radBg.addColorStop(0.6, '#171922');
@@ -1883,9 +1942,13 @@ export function createArenaTextures(
     ctx.strokeStyle =
       style === 'helicarrier'
         ? 'rgba(148, 163, 184, 0.5)'
-        : idx % 2 === 0
-          ? 'rgba(184, 134, 28, 0.65)'
-          : 'rgba(148, 163, 184, 0.3)';
+        : style === 'neo_sanctum'
+          ? idx % 2 === 0
+            ? 'rgba(251, 113, 133, 0.7)'
+            : 'rgba(251, 191, 36, 0.45)'
+          : idx % 2 === 0
+            ? 'rgba(184, 134, 28, 0.65)'
+            : 'rgba(148, 163, 184, 0.3)';
     ctx.lineWidth = idx === 2 ? 7 : 4;
     ctx.beginPath();
     ctx.arc(512, 512, r - 6, 0, Math.PI * 2);
@@ -1916,7 +1979,8 @@ export function createArenaTextures(
     ctx.stroke();
 
     if (s % 2 === 0) {
-      ctx.strokeStyle = 'rgba(184, 134, 28, 0.28)';
+      ctx.strokeStyle =
+        style === 'neo_sanctum' ? 'rgba(251, 113, 133, 0.35)' : 'rgba(184, 134, 28, 0.28)';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.moveTo(512 + Math.cos(ang + 0.012) * 195, 512 + Math.sin(ang + 0.012) * 195);
@@ -1942,6 +2006,19 @@ export function createArenaTextures(
     prismG.addColorStop(1, 'rgba(192, 132, 252, 0.22)');
     ctx.fillStyle = prismG;
     ctx.fillRect(60, 468, 904, 88);
+  } else if (style === 'neo_sanctum') {
+    ctx.strokeStyle = '#fb7185';
+    ctx.globalAlpha = 0.42;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(512, 512, 240, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(512, 512, 340, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
   } else {
     ctx.strokeStyle = accentHex;
     ctx.globalAlpha = 0.16;

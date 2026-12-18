@@ -4,9 +4,11 @@ import { CombatEngine } from './game/engine/CombatEngine';
 import { usePWAInstall } from './game/hooks/usePWAInstall';
 import { InputManager } from './game/input/InputManager';
 import { TouchControls } from './game/input/TouchControls';
+import { FIGHTERS, getArcadeTowerOpponents } from './game/roster';
 import { loadSaveData, resetSaveData, writeSaveData } from './game/storage/SaveSystem';
 import type {
   AIDifficulty,
+  AnimeSkinVariant,
   ArenaId,
   BattleMode,
   CombatPopupEvent,
@@ -20,12 +22,20 @@ import { CombatHUD } from './game/ui/CombatHUD';
 import { MatchModal } from './game/ui/MatchModal';
 import { TitleScreen } from './game/ui/TitleScreen';
 
+function isCapacitorNativeApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  if (cap?.isNativePlatform?.()) return true;
+  return window.location.protocol === 'capacitor:' || window.location.protocol === 'file:';
+}
+
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<CombatEngine | null>(null);
   const soundRef = useRef<SoundEngine | null>(null);
   const inputRef = useRef<InputManager | null>(null);
 
+  const [inputReady, setInputReady] = useState(false);
   const [saveData, setSaveData] = useState<PlayerSaveData>(() => loadSaveData());
   const saveRef = useRef(saveData);
   saveRef.current = saveData;
@@ -37,6 +47,8 @@ export default function App() {
   const [mode, setMode] = useState<BattleMode>('1v1');
   const [difficulty, setDifficulty] = useState<AIDifficulty>(() => saveData.difficulty);
   const [arenaId, setArenaId] = useState<ArenaId>(() => saveData.lastArena);
+  const [p1Skin, setP1Skin] = useState<AnimeSkinVariant>(() => saveData.lastSkin);
+  const [arcadeStage, setArcadeStage] = useState(1);
   const [p1Team, setP1Team] = useState<FighterId[]>(() => [saveData.lastPlayedFighter]);
   const [p2Team, setP2Team] = useState<FighterId[]>(['doctor_doomsday']);
   const [hud, setHud] = useState<MatchHUDState | null>(null);
@@ -59,6 +71,7 @@ export default function App() {
   }, []);
 
   const requestLandscapeFullscreen = useCallback(async () => {
+    if (isCapacitorNativeApp()) return;
     try {
       if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
         await document.documentElement.requestFullscreen();
@@ -77,13 +90,21 @@ export default function App() {
     setScreen('gameover');
 
     const prev = saveRef.current;
+    const clearedArcade =
+      result.winner === 'p1' &&
+      result.mode === 'arcade' &&
+      (result.arcadeStage ?? 1) >= (result.arcadeTotalStages ?? 3);
+
     const next: PlayerSaveData = {
       ...prev,
       totalMatches: prev.totalMatches + 1,
       totalWins: prev.totalWins + (result.winner === 'p1' ? 1 : 0),
       totalKOs: prev.totalKOs + result.kos,
+      totalParries: prev.totalParries + result.parries,
       highestCombo: Math.max(prev.highestCombo, result.maxCombo),
-      arcadeClears: prev.arcadeClears + (result.winner === 'p1' && result.mode === '3v3' ? 1 : 0),
+      arcadeClears:
+        prev.arcadeClears +
+        (clearedArcade || (result.winner === 'p1' && result.mode === '3v3') ? 1 : 0),
     };
     setSaveData(next);
     writeSaveData(next);
@@ -100,6 +121,7 @@ export default function App() {
 
     const input = new InputManager();
     inputRef.current = input;
+    setInputReady(true);
 
     const engine = new CombatEngine(mount, sound, {
       onHudUpdate: (nextHud) => setHud(nextHud),
@@ -117,7 +139,20 @@ export default function App() {
     setPortraits(engine.getPortraits());
     engineRef.current = engine;
 
+    const canvasEl = mount.querySelector('canvas');
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+    };
+    const onContextRestored = () => {
+      engine.updateSettings(saveRef.current.graphics, saveRef.current.nim);
+    };
+    canvasEl?.addEventListener('webglcontextlost', onContextLost, false);
+    canvasEl?.addEventListener('webglcontextrestored', onContextRestored, false);
+
     return () => {
+      canvasEl?.removeEventListener('webglcontextlost', onContextLost, false);
+      canvasEl?.removeEventListener('webglcontextrestored', onContextRestored, false);
+      setInputReady(false);
       engine.dispose();
       input.dispose();
       sound.dispose();
@@ -133,29 +168,57 @@ export default function App() {
     engineRef.current?.updateSettings(saveData.graphics, saveData.nim);
   }, [saveData]);
 
-  // Update live 3D Title Showcase when roster/arena changes on Title screen
+  // Update live 3D Title Showcase when roster/arena/skin changes on Title screen
   useEffect(() => {
     if (screen === 'title') {
-      engineRef.current?.loadShowcase(arenaId, p1Team[0], p2Team[0]);
+      const rival =
+        mode === 'arcade' ? getArcadeTowerOpponents(p1Team[0])[0] : p2Team[0];
+      engineRef.current?.loadShowcase(arenaId, p1Team[0], rival, p1Skin, 'classic');
     }
-  }, [screen, arenaId, p1Team, p2Team]);
+  }, [screen, arenaId, p1Team, p2Team, p1Skin, mode]);
 
-  const startBattle = useCallback(() => {
-    soundRef.current?.unlock();
-    if (window.matchMedia('(pointer: coarse)').matches) {
-      void requestLandscapeFullscreen();
-    }
-    setPopups([]);
-    setSummary(null);
-    setScreen('playing');
-    engineRef.current?.startMatch({
-      mode,
-      difficulty,
-      arenaId,
-      p1Team,
-      p2Team,
-    });
-  }, [mode, difficulty, arenaId, p1Team, p2Team, requestLandscapeFullscreen]);
+  const startBattle = useCallback(
+    (stageOverride?: number) => {
+      soundRef.current?.unlock();
+      if (!isCapacitorNativeApp() && window.matchMedia('(pointer: coarse)').matches) {
+        void requestLandscapeFullscreen();
+      }
+      setPopups([]);
+      setSummary(null);
+      setScreen('playing');
+
+      const currentStage = stageOverride ?? (mode === 'arcade' ? arcadeStage : 1);
+      if (mode === 'arcade') {
+        const tower = getArcadeTowerOpponents(p1Team[0]);
+        const stageIdx = Math.max(0, Math.min(tower.length - 1, currentStage - 1));
+        const stageOpponent = tower[stageIdx] ?? 'doctor_doomsday';
+        const rivalSkin: AnimeSkinVariant =
+          currentStage >= 3 ? 'shadow_ink' : currentStage === 2 ? 'awakened' : 'classic';
+        engineRef.current?.startMatch({
+          mode: 'arcade',
+          difficulty,
+          arenaId,
+          p1Team: [p1Team[0]],
+          p2Team: [stageOpponent],
+          p1Skin,
+          p2Skin: rivalSkin === p1Skin ? 'classic' : rivalSkin,
+          arcadeStage: currentStage,
+          arcadeTotalStages: 3,
+        });
+      } else {
+        engineRef.current?.startMatch({
+          mode,
+          difficulty,
+          arenaId,
+          p1Team,
+          p2Team,
+          p1Skin,
+          p2Skin: p1Skin === 'classic' ? 'shadow_ink' : 'classic',
+        });
+      }
+    },
+    [mode, difficulty, arenaId, p1Team, p2Team, p1Skin, arcadeStage, requestLandscapeFullscreen],
+  );
 
   // Global keyboard shortcuts for Game Shell (Enter/Space on Title, Escape to Pause/Resume)
   useEffect(() => {
@@ -165,7 +228,7 @@ export default function App() {
 
       if (screenRef.current === 'title' && (e.code === 'Enter' || e.code === 'Space')) {
         e.preventDefault();
-        startBattle();
+        startBattle(1);
       } else if (e.code === 'Escape') {
         if (screenRef.current === 'playing') {
           engineRef.current?.setPaused(true);
@@ -182,7 +245,8 @@ export default function App() {
 
   const handleChangeMode = (nextMode: BattleMode) => {
     setMode(nextMode);
-    if (nextMode === '1v1') {
+    setArcadeStage(1);
+    if (nextMode !== '3v3') {
       setP1Team((prev) => [prev[0]]);
       setP2Team((prev) => [prev[0]]);
     } else {
@@ -221,9 +285,16 @@ export default function App() {
     }
   };
 
+  const handleSelectSkin = (skin: AnimeSkinVariant) => {
+    setP1Skin(skin);
+    const next = { ...saveData, lastSkin: skin };
+    setSaveData(next);
+    writeSaveData(next);
+  };
+
   const handleSelectFighter = (side: 'p1' | 'p2', id: FighterId) => {
     const setter = side === 'p1' ? setP1Team : setP2Team;
-    if (mode === '1v1') {
+    if (mode !== '3v3') {
       setter([id]);
       if (side === 'p1') {
         const next = { ...saveData, lastPlayedFighter: id };
@@ -264,6 +335,7 @@ export default function App() {
   const handleResetSave = () => {
     const fresh = resetSaveData();
     setSaveData(fresh);
+    setP1Skin(fresh.lastSkin);
   };
 
   const handleToggleMute = () => {
@@ -272,6 +344,12 @@ export default function App() {
       audio: { ...saveData.audio, muted: !saveData.audio.muted },
     };
     handleUpdateSave(next);
+  };
+
+  const handleNextArcadeStage = () => {
+    const nextStage = Math.min(3, arcadeStage + 1);
+    setArcadeStage(nextStage);
+    startBattle(nextStage);
   };
 
   return (
@@ -286,18 +364,23 @@ export default function App() {
         <TitleScreen
           saveData={saveData}
           selectedMode={mode}
+          selectedSkin={p1Skin}
           p1Team={p1Team}
           p2Team={p2Team}
           arenaId={arenaId}
           difficulty={difficulty}
           portraits={portraits}
           onChangeMode={handleChangeMode}
+          onSelectSkin={handleSelectSkin}
           onSelectFighter={handleSelectFighter}
           onSelectArena={handleSelectArena}
           onChangeDifficulty={handleChangeDifficulty}
           onUpdateSave={handleUpdateSave}
           onResetSave={handleResetSave}
-          onStartBattle={startBattle}
+          onStartBattle={() => {
+            setArcadeStage(1);
+            startBattle(1);
+          }}
           isInstallablePwa={isInstallable}
           onInstallPwa={() => void install()}
         />
@@ -318,7 +401,7 @@ export default function App() {
         />
       )}
 
-      {screen === 'playing' && hud && inputRef.current && (
+      {screen === 'playing' && hud && inputReady && inputRef.current && (
         <TouchControls
           inputManager={inputRef.current}
           mode={mode}
@@ -326,6 +409,11 @@ export default function App() {
           tagCooldown={hud.tagCooldownP1}
           canFly={hud.p1.canFly}
           isFlying={hud.p1.isFlying}
+          nearbyPickup={hud.nearbyPickupP1}
+          heldPickup={hud.p1.heldPickup}
+          finishWindowActive={hud.finishWindowActive}
+          finishReadyForP1={hud.finishReadyForP1}
+          finisherName={FIGHTERS[hud.p1.id].finisherName}
           scale={saveData.touchScale}
           onAnyInteraction={() => soundRef.current?.unlock()}
         />
@@ -340,10 +428,12 @@ export default function App() {
             engineRef.current?.setPaused(false);
             setScreen('playing');
           }}
-          onRematch={startBattle}
+          onRematch={() => startBattle(arcadeStage)}
+          onNextArcadeStage={mode === 'arcade' ? handleNextArcadeStage : undefined}
           onQuitToTitle={() => {
             setPopups([]);
             setSummary(null);
+            setArcadeStage(1);
             setScreen('title');
           }}
         />
@@ -356,16 +446,18 @@ export default function App() {
               LANDSCAPE MODE RECOMMENDED
             </div>
             <p className="mt-2 text-sm text-slate-200">
-              Rotate your Android device horizontally for the full widescreen Shadow Fight Arena combat view.
+              Rotate your Android device horizontally for the full widescreen Anime Battle view.
             </p>
             <div className="mt-4 flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => void requestLandscapeFullscreen()}
-                className="rounded-xl bg-amber-500 py-2.5 text-xs font-black text-slate-950"
-              >
-                ENTER LANDSCAPE FULLSCREEN
-              </button>
+              {!isCapacitorNativeApp() && (
+                <button
+                  type="button"
+                  onClick={() => void requestLandscapeFullscreen()}
+                  className="rounded-xl bg-amber-500 py-2.5 text-xs font-black text-slate-950"
+                >
+                  ENTER LANDSCAPE FULLSCREEN
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setDismissRotatePrompt(true)}
