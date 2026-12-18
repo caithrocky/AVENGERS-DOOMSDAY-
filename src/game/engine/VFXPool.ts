@@ -195,11 +195,10 @@ export class VFXPool {
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
-      const shieldMat = new THREE.MeshPhysicalMaterial({
+      const shieldMat = new THREE.MeshStandardMaterial({
         map: shieldTex,
-        metalness: 0.9,
-        roughness: 0.16,
-        clearcoat: 0.92,
+        metalness: 0.78,
+        roughness: 0.24,
       });
       const ringMat = new THREE.MeshBasicMaterial({
         color: 0xfb7185,

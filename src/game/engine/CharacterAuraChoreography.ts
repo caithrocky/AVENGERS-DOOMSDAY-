@@ -879,7 +879,7 @@ export function createCharacterAuraRig(
   } else if (id === 'vibra_sentinel') {
     const sGeo = new THREE.CylinderGeometry(0.41, 0.41, 0.055, 24);
     sGeo.rotateX(Math.PI / 2);
-    const sMat = new THREE.MeshPhysicalMaterial({ color: '#b91c1c', metalness: 0.85, roughness: 0.22 });
+    const sMat = new THREE.MeshStandardMaterial({ color: '#b91c1c', metalness: 0.72, roughness: 0.28 });
     flyingShieldObj = new THREE.Mesh(sGeo, sMat);
     const starRing = new THREE.Mesh(
       new THREE.RingGeometry(0.15, 0.28, 20),

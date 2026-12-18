@@ -87,7 +87,7 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "revision": "9a87059a0766efbb81e0e179c3e4da41"
   }, {
     "url": "index.html",
-    "revision": "487698a964c6c5af7cf08c638e509ef9"
+    "revision": "fac57c1c74e08419bce2ac6a299ae6c0"
   }, {
     "url": "icon.svg",
     "revision": "2f36c1f6435c7991da426a0a07a9f70e"
@@ -104,9 +104,6 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "url": "src/assets/images/skybox_bifrost_1797431967809.jpg",
     "revision": "c9b3101f0b8b758373e09ce09fa212d8"
   }, {
-    "url": "assets/workbox-window.prod.es5-Bd17z0YL.js",
-    "revision": null
-  }, {
     "url": "assets/skybox_helicarrier_1797431968155-a56S_48W.jpg",
     "revision": null
   }, {
@@ -116,13 +113,16 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "url": "assets/skybox_bifrost_1797431967809-5B56xFQd.jpg",
     "revision": null
   }, {
-    "url": "assets/index-Jy1sTSY_.js",
+    "url": "assets/index-DfvEAvWd.js",
     "revision": null
   }, {
-    "url": "assets/index-DF1SD9gv.css",
+    "url": "assets/index-Dc0GmRzX.css",
     "revision": null
   }, {
     "url": "assets/aistudio/file_000000005b8481f593fb54a6bf06b8fd_2d13148b.png",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261218-152716_73a9530f.png",
     "revision": null
   }, {
     "url": "apple-touch-icon.png",

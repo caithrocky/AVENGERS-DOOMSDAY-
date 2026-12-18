@@ -55,6 +55,7 @@ export default function App() {
   const [portraits, setPortraits] = useState<Partial<Record<FighterId, string>>>({});
   const [popups, setPopups] = useState<CombatPopupEvent[]>([]);
   const [summary, setSummary] = useState<MatchResultSummary | null>(null);
+  const [engineError, setEngineError] = useState<string | null>(null);
   const [isPortraitTouch, setIsPortraitTouch] = useState(false);
   const [dismissRotatePrompt, setDismissRotatePrompt] = useState(false);
 
@@ -123,28 +124,35 @@ export default function App() {
     inputRef.current = input;
     setInputReady(true);
 
-    const engine = new CombatEngine(mount, sound, {
-      onHudUpdate: (nextHud) => setHud(nextHud),
-      onMatchEnd: handleMatchEnd,
-      onPortraitsUpdate: (nextPortraits) => setPortraits({ ...nextPortraits }),
-      onCombatPopup: (popup) => {
-        setPopups((prev) => [...prev.slice(-6), popup]);
-        window.setTimeout(() => {
-          setPopups((prev) => prev.filter((item) => item.id !== popup.id));
-        }, 850);
-      },
-    });
-    engine.setInputProvider(() => input.consumeSnapshot());
-    engine.updateSettings(saveRef.current.graphics, saveRef.current.nim);
-    setPortraits(engine.getPortraits());
-    engineRef.current = engine;
+    let engine: CombatEngine | null = null;
+    try {
+      engine = new CombatEngine(mount, sound, {
+        onHudUpdate: (nextHud) => setHud(nextHud),
+        onMatchEnd: handleMatchEnd,
+        onPortraitsUpdate: (nextPortraits) => setPortraits({ ...nextPortraits }),
+        onCombatPopup: (popup) => {
+          setPopups((prev) => [...prev.slice(-6), popup]);
+          window.setTimeout(() => {
+            setPopups((prev) => prev.filter((item) => item.id !== popup.id));
+          }, 850);
+        },
+      });
+      engine.setInputProvider(() => input.consumeSnapshot());
+      engine.updateSettings(saveRef.current.graphics, saveRef.current.nim);
+      setPortraits(engine.getPortraits());
+      engineRef.current = engine;
+      setEngineError(null);
+    } catch (err) {
+      console.error('Failed to initialize 3D CombatEngine:', err);
+      setEngineError(err instanceof Error ? err.message : '3D WebGL engine unavailable on this device.');
+    }
 
     const canvasEl = mount.querySelector('canvas');
     const onContextLost = (e: Event) => {
       e.preventDefault();
     };
     const onContextRestored = () => {
-      engine.updateSettings(saveRef.current.graphics, saveRef.current.nim);
+      engine?.updateSettings(saveRef.current.graphics, saveRef.current.nim);
     };
     canvasEl?.addEventListener('webglcontextlost', onContextLost, false);
     canvasEl?.addEventListener('webglcontextrestored', onContextRestored, false);
@@ -153,7 +161,7 @@ export default function App() {
       canvasEl?.removeEventListener('webglcontextlost', onContextLost, false);
       canvasEl?.removeEventListener('webglcontextrestored', onContextRestored, false);
       setInputReady(false);
-      engine.dispose();
+      engine?.dispose();
       input.dispose();
       sound.dispose();
       engineRef.current = null;
@@ -179,6 +187,11 @@ export default function App() {
 
   const startBattle = useCallback(
     (stageOverride?: number) => {
+      const engine = engineRef.current;
+      if (!engine) {
+        setEngineError('3D arena renderer could not start. Tap Reload App below.');
+        return;
+      }
       soundRef.current?.unlock();
       if (!isCapacitorNativeApp() && window.matchMedia('(pointer: coarse)').matches) {
         void requestLandscapeFullscreen();
@@ -194,7 +207,7 @@ export default function App() {
         const stageOpponent = tower[stageIdx] ?? 'doctor_doomsday';
         const rivalSkin: AnimeSkinVariant =
           currentStage >= 3 ? 'shadow_ink' : currentStage === 2 ? 'awakened' : 'classic';
-        engineRef.current?.startMatch({
+        engine.startMatch({
           mode: 'arcade',
           difficulty,
           arenaId,
@@ -206,7 +219,7 @@ export default function App() {
           arcadeTotalStages: 3,
         });
       } else {
-        engineRef.current?.startMatch({
+        engine.startMatch({
           mode,
           difficulty,
           arenaId,
@@ -466,6 +479,20 @@ export default function App() {
                 Continue Anyway
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {engineError && (
+        <div className="fixed inset-x-0 top-16 z-50 mx-auto max-w-md px-4">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/70 bg-[#090d16]/95 px-4 py-3 text-xs text-rose-100 shadow-2xl">
+            <span className="font-semibold">{engineError}</span>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="shrink-0 rounded-lg bg-rose-500 px-3 py-1.5 font-extrabold text-white"
+            >
+              Reload App
+            </button>
           </div>
         </div>
       )}

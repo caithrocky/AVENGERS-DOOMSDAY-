@@ -102,7 +102,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
     name: ActionButtonName,
     e: React.PointerEvent | React.TouchEvent | React.MouseEvent,
   ) => {
-    if ('cancelable' in e && e.cancelable) {
+    if (e.type !== 'touchstart' && 'cancelable' in e && e.cancelable) {
       e.preventDefault();
     }
     e.stopPropagation();
@@ -395,7 +395,6 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
               setPressedBtn(null);
             }}
             onTouchStart={(e) => {
-              if (e.cancelable) e.preventDefault();
               e.stopPropagation();
               onAnyInteraction();
               inputManager.setTouchBlock(true);

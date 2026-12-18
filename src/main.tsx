@@ -7,8 +7,12 @@ import './index.css';
 const isNativeCapacitor = Boolean(
   (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.(),
 );
-if (!isNativeCapacitor && 'serviceWorker' in navigator) {
+if (import.meta.env.PROD && !isNativeCapacitor && 'serviceWorker' in navigator) {
   registerSW({ immediate: true });
+} else if (!import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations?.().then((regs) => {
+    regs.forEach((r) => void r.unregister());
+  });
 }
 
 createRoot(document.getElementById('root')!).render(<App />);

@@ -89,7 +89,7 @@ const HeroDossierCard: React.FC<{
     <button
       type="button"
       onClick={onClickSide}
-      className={`pointer-events-auto hidden md:flex w-[264px] lg:w-[292px] flex-col gap-2 rounded-xl border bg-[#090d16]/90 p-2.5 text-left shadow-[0_14px_34px_rgba(0,0,0,0.75)] transition ${
+      className={`pointer-events-auto hidden md:flex [@media(max-height:560px)]:hidden w-[264px] lg:w-[292px] flex-col gap-2 rounded-xl border bg-[#090d16]/90 p-2.5 text-left shadow-[0_14px_34px_rgba(0,0,0,0.75)] transition ${
         isP1
           ? 'border-sky-400/45 hover:border-sky-400/80'
           : 'border-rose-400/45 hover:border-rose-400/80'
@@ -235,7 +235,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   }, [factionFilter]);
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2.5 sm:p-4 select-none">
+    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between gap-1.5 overflow-y-auto p-2 sm:p-4 [@media(max-height:560px)]:p-1.5 select-none">
       {/* Top Bar: Metallic Anime Crest & Quick Utility Strip */}
       <div className="flex items-start justify-between gap-2">
         <div className="pointer-events-auto flex items-center gap-3">
@@ -327,10 +327,23 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         />
       </div>
 
+      {/* Compact VS Ribbon on short Android landscape screens where tall cards hide */}
+      <div className="hidden [@media(max-height:560px)]:flex items-center justify-center">
+        <div className="pointer-events-auto flex items-center gap-2 rounded-lg border border-slate-700/80 bg-[#090d16]/85 px-3 py-1 text-[10px] font-extrabold tracking-wider">
+          <button type="button" onClick={() => setActivePickSide('p1')} className="text-sky-300">
+            P1: {p1Lead.name}
+          </button>
+          <span className="text-amber-400">VS</span>
+          <button type="button" onClick={() => setActivePickSide('p2')} className="text-rose-300">
+            AI: {p2Lead.name}
+          </button>
+        </div>
+      </div>
+
       {/* Bottom Marvel All-Star Selection Command Dock */}
-      <div className="pointer-events-auto mx-auto w-full max-w-6xl rounded-2xl border border-slate-700/80 bg-[#090d16]/94 p-2.5 sm:p-3 shadow-[0_20px_50px_rgba(0,0,0,0.88)]">
+      <div className="pointer-events-auto mx-auto w-full max-w-6xl rounded-2xl border border-slate-700/80 bg-[#090d16]/94 p-2 sm:p-3 [@media(max-height:560px)]:p-2 shadow-[0_20px_50px_rgba(0,0,0,0.88)]">
         {/* Control Header: Mode + Difficulty + Arena */}
-        <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-800/90 pb-2">
+        <div className="flex flex-wrap items-center justify-between gap-1 border-b border-slate-800/90 pb-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
@@ -469,8 +482,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
 
         {/* 20-Character Roster Grid + Enter Battle CTA */}
-        <div className="mt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-          <div className="max-h-[112px] sm:max-h-[126px] flex-1 overflow-y-auto pr-1">
+        <div className="mt-1.5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+          <div className="max-h-[82px] sm:max-h-[96px] lg:max-h-[126px] flex-1 overflow-y-auto pr-1">
             <div className="grid grid-cols-5 sm:grid-cols-7 lg:grid-cols-10 gap-1.5">
               {filteredRoster.map((f) => {
                 const activeList = activePickSide === 'p1' ? p1Team : p2Team;
@@ -535,7 +548,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </button>
         </div>
 
-        <div className="mt-1.5 text-center text-[10px] font-medium text-slate-400">
+        <div className="mt-1.5 hidden lg:block [@media(max-height:560px)]:hidden text-center text-[10px] font-medium text-slate-400">
           Keyboard: WASD Move · F Fly · J/K Strikes · L Block · Shift Dash · U Special · I Ultimate · E Pick Up Debris · R Finisher · Q Tag
         </div>
       </div>

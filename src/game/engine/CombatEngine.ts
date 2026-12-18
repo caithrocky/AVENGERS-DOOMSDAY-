@@ -189,6 +189,7 @@ export class CombatEngine {
   });
 
   private frameId = 0;
+  private resizeObserver: ResizeObserver | null = null;
   private disposed = false;
   private lastTimestamp = 0;
   private elapsedTotal = 0;
@@ -216,25 +217,38 @@ export class CombatEngine {
     this.sound = sound;
     this.callbacks = callbacks;
 
+    // Create main WebGLRenderer directly (no throwaway probe context that triggers Android WebGL context loss)
+    const preserveBuffer = typeof navigator !== 'undefined' && Boolean(navigator.webdriver);
+    let createdRenderer: THREE.WebGLRenderer;
+    try {
+      createdRenderer = new THREE.WebGLRenderer({
+        antialias: !preserveBuffer,
+        powerPreference: 'high-performance',
+        alpha: false,
+        preserveDrawingBuffer: preserveBuffer,
+      });
+    } catch {
+      createdRenderer = new THREE.WebGLRenderer({
+        antialias: false,
+        powerPreference: 'default',
+        alpha: false,
+        failIfMajorPerformanceCaveat: false,
+      });
+    }
+    this.renderer = createdRenderer;
+
     this.isSoftwareGl = (() => {
       try {
-        const probe = document.createElement('canvas').getContext('webgl2');
-        if (!probe) return true;
-        const ext = probe.getExtension('WEBGL_debug_renderer_info');
-        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : probe.RENDERER;
-        const gpu = String(probe.getParameter(param));
-        probe.getExtension('WEBGL_lose_context')?.loseContext();
+        const gl = this.renderer.getContext();
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+        const gpu = String(gl.getParameter(param));
         return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
       } catch {
-        return true;
+        return false;
       }
     })();
 
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
-      powerPreference: 'high-performance',
-      preserveDrawingBuffer: this.isSoftwareGl,
-    });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.02;
@@ -242,9 +256,12 @@ export class CombatEngine {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.applyGraphicsToRenderer();
 
-    const width = Math.max(1, container.clientWidth);
-    const height = Math.max(1, container.clientHeight);
+    const width = Math.max(1, container.clientWidth || window.innerWidth || 1280);
+    const height = Math.max(1, container.clientHeight || window.innerHeight || 720);
     this.renderer.setSize(width, height);
+    this.renderer.domElement.style.display = 'block';
+    this.renderer.domElement.style.width = '100%';
+    this.renderer.domElement.style.height = '100%';
     container.innerHTML = '';
     container.appendChild(this.renderer.domElement);
 
@@ -252,12 +269,21 @@ export class CombatEngine {
     this.camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 240);
     this.camera.position.copy(this.camPosCurrent);
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const roomEnv = new RoomEnvironment();
-    this.envRT = pmrem.fromScene(roomEnv, 0.04);
-    this.scene.environment = this.envRT.texture;
-    roomEnv.dispose();
-    pmrem.dispose();
+    // PMREM environment uses half-float render targets on some mobile GPUs — skip on software GL and guard cleanly
+    if (!this.isSoftwareGl) {
+      try {
+        const pmrem = new THREE.PMREMGenerator(this.renderer);
+        const roomEnv = new RoomEnvironment();
+        this.envRT = pmrem.fromScene(roomEnv, 0.04);
+        this.scene.environment = this.envRT.texture;
+        roomEnv.dispose();
+        pmrem.dispose();
+      } catch (envErr) {
+        console.warn('PMREM environment fallback active:', envErr);
+        this.envRT = null;
+        this.scene.environment = null;
+      }
+    }
 
     const sharedTex = createArenaTextures('#1e293b', '#38bdf8', 1, 'citadel');
     this.shadowTex = sharedTex.shadowSprite;
@@ -267,18 +293,35 @@ export class CombatEngine {
     sharedTex.floorBumpMap.dispose();
 
     this.vfx = new VFXPool(this.scene, this.glowTex);
-    this.portraits = captureFighterPortraits(this.renderer, this.envRT.texture, (next) => {
-      this.callbacks.onPortraitsUpdate?.(next);
-    });
+    this.portraits = captureFighterPortraits(
+      this.renderer,
+      this.envRT?.texture ?? null,
+      (next) => {
+        if (!this.disposed) {
+          this.callbacks.onPortraitsUpdate?.(next);
+        }
+      },
+      () => this.disposed,
+      this.isSoftwareGl,
+    );
 
     window.addEventListener('resize', this.handleResize);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.handleResize());
+      this.resizeObserver.observe(this.container);
+    }
+
     this.loadShowcase('citadel', 'iron_vanguard', 'doctor_doomsday');
 
-    if (!this.isSoftwareGl) {
-      this.renderer.compile(this.scene, this.camera);
-    } else {
-      this.stepSimulation(0.016);
-      this.renderer.render(this.scene, this.camera);
+    try {
+      if (!this.isSoftwareGl) {
+        this.renderer.compile(this.scene, this.camera);
+      } else {
+        this.stepSimulation(0.016);
+        this.renderer.render(this.scene, this.camera);
+      }
+    } catch (compileErr) {
+      console.warn('Initial WebGL precompile warning:', compileErr);
     }
 
     this.lastTimestamp = performance.now();
@@ -687,8 +730,9 @@ export class CombatEngine {
 
   private handleResize = (): void => {
     if (this.disposed) return;
-    const width = Math.max(1, this.container.clientWidth);
-    const height = Math.max(1, this.container.clientHeight);
+    const width = this.container.clientWidth || window.innerWidth;
+    const height = this.container.clientHeight || window.innerHeight;
+    if (width <= 1 || height <= 1) return;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
@@ -696,18 +740,22 @@ export class CombatEngine {
 
   private startLoop(): void {
     const afterDraw = (cb: () => void) => {
-      const gl = this.renderer.getContext() as WebGL2RenderingContext;
-      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gl.flush();
+      const gl = this.renderer.getContext() as Partial<WebGL2RenderingContext>;
+      if (typeof gl.fenceSync !== 'function' || typeof gl.getSyncParameter !== 'function') {
+        this.frameId = window.setTimeout(cb, 32);
+        return;
+      }
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE!, 0);
+      gl.flush?.();
       let polls = 0;
       const poll = () => {
         if (this.disposed) return;
         polls++;
-        const status = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+        const status = sync && gl.getSyncParameter?.(sync, gl.SYNC_STATUS!);
         if (status === gl.UNSIGNALED && polls < 4) {
           this.frameId = window.setTimeout(poll, 5);
         } else {
-          if (sync) gl.deleteSync(sync);
+          if (sync) gl.deleteSync?.(sync);
           this.frameId = window.setTimeout(cb, 32);
         }
       };
@@ -753,6 +801,10 @@ export class CombatEngine {
         this.stepSimulation(dt);
       }
 
+      // Bulletproof safeguard: ensure main scene always draws to screen framebuffer (null)
+      if (this.renderer.getRenderTarget() !== null) {
+        this.renderer.setRenderTarget(null);
+      }
       this.renderer.render(this.scene, this.camera);
 
       if (this.isSoftwareGl) {
@@ -2750,6 +2802,8 @@ export class CombatEngine {
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
     window.removeEventListener('resize', this.handleResize);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
 
     this.clearTeamsAndArena();
     this.vfx?.dispose(this.scene);
