@@ -18,7 +18,7 @@ export default defineConfig(() => {
           id: '/',
           name: 'AVENGERS: DOOMSDAY – ULTIMATE BATTLE',
           short_name: 'AVENGERS',
-          description: 'Offline-first 3D superhero fighting game designed for Android touchscreen devices.',
+          description: 'Offline-first 2D anime superhero fighting game designed for Android touchscreen devices.',
           theme_color: '#020617',
           background_color: '#020617',
           display: 'fullscreen',
@@ -82,8 +82,6 @@ export default defineConfig(() => {
         'react-dom',
         'react-dom/client',
         'lucide-react',
-        'three',
-        'three/addons/environments/RoomEnvironment.js',
       ],
     },
     resolve: {

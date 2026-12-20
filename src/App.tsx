@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SoundEngine } from './game/audio/SoundEngine';
-import { CombatEngine } from './game/engine/CombatEngine';
+import { CombatEngine2D } from './game/engine2d/CombatEngine2D';
 import { usePWAInstall } from './game/hooks/usePWAInstall';
 import { InputManager } from './game/input/InputManager';
 import { TouchControls } from './game/input/TouchControls';
@@ -31,7 +31,7 @@ function isCapacitorNativeApp(): boolean {
 
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
-  const engineRef = useRef<CombatEngine | null>(null);
+  const engineRef = useRef<CombatEngine2D | null>(null);
   const soundRef = useRef<SoundEngine | null>(null);
   const inputRef = useRef<InputManager | null>(null);
 
@@ -111,7 +111,7 @@ export default function App() {
     writeSaveData(next);
   }, []);
 
-  // Initialize isolated 3D WebGL engine once
+  // Initialize isolated 2D Anime engine once
   useEffect(() => {
     const mount = canvasMountRef.current;
     if (!mount) return;
@@ -124,9 +124,9 @@ export default function App() {
     inputRef.current = input;
     setInputReady(true);
 
-    let engine: CombatEngine | null = null;
+    let engine: CombatEngine2D | null = null;
     try {
-      engine = new CombatEngine(mount, sound, {
+      engine = new CombatEngine2D(mount, sound, {
         onHudUpdate: (nextHud) => setHud(nextHud),
         onMatchEnd: handleMatchEnd,
         onPortraitsUpdate: (nextPortraits) => setPortraits({ ...nextPortraits }),
@@ -143,23 +143,11 @@ export default function App() {
       engineRef.current = engine;
       setEngineError(null);
     } catch (err) {
-      console.error('Failed to initialize 3D CombatEngine:', err);
-      setEngineError(err instanceof Error ? err.message : '3D WebGL engine unavailable on this device.');
+      console.error('Failed to initialize 2D CombatEngine2D:', err);
+      setEngineError(err instanceof Error ? err.message : '2D Anime engine unavailable on this device.');
     }
 
-    const canvasEl = mount.querySelector('canvas');
-    const onContextLost = (e: Event) => {
-      e.preventDefault();
-    };
-    const onContextRestored = () => {
-      engine?.updateSettings(saveRef.current.graphics, saveRef.current.nim);
-    };
-    canvasEl?.addEventListener('webglcontextlost', onContextLost, false);
-    canvasEl?.addEventListener('webglcontextrestored', onContextRestored, false);
-
     return () => {
-      canvasEl?.removeEventListener('webglcontextlost', onContextLost, false);
-      canvasEl?.removeEventListener('webglcontextrestored', onContextRestored, false);
       setInputReady(false);
       engine?.dispose();
       input.dispose();
@@ -170,13 +158,13 @@ export default function App() {
     };
   }, [handleMatchEnd]);
 
-  // Sync runtime graphics/audio/NIM settings without recreating WebGL context
+  // Sync runtime graphics/audio/NIM settings live without recreating canvas context
   useEffect(() => {
     soundRef.current?.configure(saveData.audio.muted, saveData.audio.masterVolume);
     engineRef.current?.updateSettings(saveData.graphics, saveData.nim);
   }, [saveData]);
 
-  // Update live 3D Title Showcase when roster/arena/skin changes on Title screen
+  // Update live 2D Anime Title Showcase when roster/arena/skin changes on Title screen
   useEffect(() => {
     if (screen === 'title') {
       const rival =
@@ -189,7 +177,7 @@ export default function App() {
     (stageOverride?: number) => {
       const engine = engineRef.current;
       if (!engine) {
-        setEngineError('3D arena renderer could not start. Tap Reload App below.');
+        setEngineError('2D anime arena renderer could not start. Tap Reload App below.');
         return;
       }
       soundRef.current?.unlock();
@@ -214,11 +202,12 @@ export default function App() {
           p1Team: [p1Team[0]],
           p2Team: [stageOpponent],
           p1Skin,
-          p2Skin: rivalSkin === p1Skin ? 'classic' : rivalSkin,
+          p2Skin: p1Team[0] === stageOpponent && rivalSkin === p1Skin ? 'shadow_ink' : 'classic',
           arcadeStage: currentStage,
           arcadeTotalStages: 3,
         });
       } else {
+        const isMirror = p1Team[0] === p2Team[0];
         engine.startMatch({
           mode,
           difficulty,
@@ -226,7 +215,7 @@ export default function App() {
           p1Team,
           p2Team,
           p1Skin,
-          p2Skin: p1Skin === 'classic' ? 'shadow_ink' : 'classic',
+          p2Skin: isMirror ? (p1Skin === 'classic' ? 'shadow_ink' : 'classic') : 'classic',
         });
       }
     },
@@ -370,7 +359,7 @@ export default function App() {
       className="relative h-screen w-screen overflow-hidden bg-slate-950 text-white select-none"
       style={{ touchAction: 'none' }}
     >
-      {/* Dedicated Isolated WebGL Canvas Container */}
+      {/* Dedicated Isolated 2D Anime Canvas Container */}
       <div ref={canvasMountRef} className="pointer-events-none fixed inset-0 z-0 h-full w-full" aria-hidden="true" />
 
       {screen === 'title' && (

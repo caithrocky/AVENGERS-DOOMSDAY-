@@ -1,5 +1,5 @@
 import React from 'react';
-import { Flame, Pause, Shield, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { Pause, Shield, Volume2, VolumeX } from 'lucide-react';
 import type { CombatPopupEvent, FighterId, MatchHUDState } from '../types';
 
 interface CombatHUDProps {
@@ -107,84 +107,81 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
         </div>
       )}
 
-      {/* Top Broadcast Fight HUD matching Metallic Concept Art */}
-      <div className="flex items-start justify-between gap-1.5 sm:gap-3">
+      {/* Top HD Arcade Fight HUD matching Reference Art */}
+      <div className="flex items-start justify-between gap-1.5 sm:gap-2.5">
         {/* Player 1 Cluster */}
-        <div className="flex flex-1 max-w-[42%] sm:max-w-[44%] items-start gap-2 sm:gap-2.5">
-          {/* Beveled Electric-Blue Metallic Portrait Frame */}
-          <div className="relative h-12 w-14 sm:h-15 sm:w-16 shrink-0 -skew-x-6 overflow-hidden rounded-lg border-2 border-sky-400 bg-[#090d16] shadow-[0_6px_18px_rgba(0,0,0,0.8)]">
+        <div className="flex flex-1 max-w-[44%] items-start gap-1.5 sm:gap-2">
+          {/* White-Trimmed Metallic Portrait Box + Lv. Badge */}
+          <div className="relative h-14 w-14 sm:h-16 sm:w-16 shrink-0 overflow-hidden rounded-sm border-2 border-slate-100 bg-[#090d16] shadow-[0_6px_18px_rgba(0,0,0,0.85)]">
             {portraits[hud.p1.id] && (
               <img
                 src={portraits[hud.p1.id]}
                 alt={hud.p1.name}
-                className="h-full w-full skew-x-6 scale-105 object-cover"
+                className="h-full w-full scale-105 object-cover"
               />
             )}
+            <span className="font-display absolute bottom-0 left-0 rounded-tr bg-[#050810]/95 px-1 py-0.2 text-[9px] font-black tracking-wide text-white border-t border-r border-slate-300/70">
+              Lv. {hud.mode === 'arcade' ? hud.arcadeStage ?? 1 : 1}
+            </span>
           </div>
 
           <div className="flex-1 min-w-0 pt-0.5">
-            <div className="mb-1 flex items-center justify-between text-xs font-extrabold tracking-wider text-slate-100">
+            <div className="mb-0.5 flex items-center justify-between text-xs font-black tracking-wider text-white">
               <div className="flex items-center gap-1.5 min-w-0">
-                <span className="font-display truncate text-shadow-sm">{hud.p1.name}</span>
+                <span className="font-display truncate drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]">{hud.p1.name}</span>
                 {hud.p1.awakened && (
-                  <span className="rounded border border-amber-300 bg-amber-500/25 px-1 py-0.2 text-[9px] font-black tracking-wider text-amber-200">
-                    覚醒 AWAKENED
+                  <span className="rounded border border-amber-300 bg-amber-500/30 px-1 text-[8px] font-black text-amber-200">
+                    AWAKENED
                   </span>
                 )}
                 {hud.p1.isFlying && (
-                  <span className="rounded border border-sky-400/65 bg-sky-950/90 px-1 py-0.2 text-[9px] font-bold tracking-wider text-sky-300">
-                    AIRBORNE
+                  <span className="rounded border border-sky-400/70 bg-sky-950/90 px-1 text-[8px] font-bold text-sky-200">
+                    AIR
                   </span>
                 )}
                 {hud.p1.isStunned && (
-                  <span className="rounded border border-amber-400/75 bg-amber-950/90 px-1 py-0.2 text-[9px] font-bold tracking-wider text-amber-200">
+                  <span className="rounded border border-amber-400/80 bg-amber-950/90 px-1 text-[8px] font-bold text-amber-200">
                     BOUND
                   </span>
                 )}
               </div>
-              <span className="tabular-nums text-[11px] font-bold text-emerald-300">
+              <span className="tabular-nums text-[10px] font-extrabold text-lime-300 drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]">
                 {hud.p1.hp}/{hud.p1.maxHp}
               </span>
             </div>
 
-            {/* Beveled Steel-Framed Green Health Bar w/ Cream Ghost Drain */}
-            <div className="relative h-4 sm:h-4.5 w-full -skew-x-12 overflow-hidden rounded-sm border-2 border-slate-300/80 bg-[#090d16] shadow-[0_4px_12px_rgba(0,0,0,0.75)]">
+            {/* Beveled Electric-Lime Health Bar */}
+            <div className="relative h-4 sm:h-5 w-full -skew-x-[22deg] overflow-hidden border-2 border-slate-100 bg-[#070b14] shadow-[0_4px_12px_rgba(0,0,0,0.85)]">
               <div
                 className="absolute inset-y-0 left-0 bg-amber-100/90 transition-[width] delay-150 duration-500 ease-out"
                 style={{ width: `${p1HpPct}%` }}
               />
               <div
-                className="relative h-full bg-gradient-to-r from-emerald-600 via-emerald-500 to-lime-400 transition-[width] duration-75"
+                className="relative h-full bg-gradient-to-b from-lime-300 via-lime-400 to-emerald-500 transition-[width] duration-75"
                 style={{ width: `${p1HpPct}%` }}
               />
             </div>
 
-            {/* Guard + Shadow Energy Sub-Strip */}
+            {/* Beveled Cyan Power / Super Bar + Guard Sub-Strip */}
             <div className="mt-1 flex items-center gap-2">
-              <div className="flex items-center gap-1 flex-1 min-w-0">
-                <Shield className="h-3 w-3 shrink-0 text-slate-400" />
-                <div className="h-1.5 flex-1 -skew-x-12 overflow-hidden rounded-sm border border-slate-600/70 bg-slate-950/95">
+              <div className="relative h-2.5 flex-1 -skew-x-[22deg] overflow-hidden border border-slate-100/90 bg-[#070b14] shadow-md">
+                <div
+                  className={`h-full transition-[width] duration-75 ${
+                    hud.p1.meter >= 100
+                      ? 'bg-gradient-to-r from-cyan-200 via-sky-300 to-amber-300'
+                      : 'bg-gradient-to-r from-sky-600 via-sky-400 to-cyan-200'
+                  }`}
+                  style={{ width: `${hud.p1.meter}%` }}
+                />
+              </div>
+              <div className="flex items-center gap-1 w-16 sm:w-22 shrink-0">
+                <Shield className="h-2.5 w-2.5 shrink-0 text-sky-300" />
+                <div className="h-1.5 flex-1 -skew-x-[18deg] overflow-hidden border border-slate-400/70 bg-slate-950/95">
                   <div
-                    className="h-full bg-sky-400 transition-[width] duration-75"
+                    className="h-full bg-sky-300 transition-[width] duration-75"
                     style={{ width: `${p1GuardPct}%` }}
                   />
                 </div>
-              </div>
-              <div className="flex items-center gap-1">
-                <Sparkles className="h-3 w-3 shrink-0 text-cyan-300" />
-                <div className="h-2 w-20 sm:w-28 -skew-x-12 overflow-hidden rounded-sm border border-cyan-400/60 bg-slate-950/95">
-                  <div
-                    className={`h-full transition-[width] duration-75 ${
-                      hud.p1.meter >= 100
-                        ? 'bg-gradient-to-r from-cyan-300 via-sky-300 to-amber-300'
-                        : 'bg-gradient-to-r from-blue-600 to-cyan-400'
-                    }`}
-                    style={{ width: `${hud.p1.meter}%` }}
-                  />
-                </div>
-                <span className="text-[10px] font-bold tabular-nums text-cyan-300">
-                  {hud.p1.meter}%
-                </span>
               </div>
             </div>
 
@@ -196,8 +193,8 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
                     key={i}
                     className={`h-2.5 w-2.5 rounded-full border ${
                       i < hud.p1Wins
-                        ? 'border-emerald-200 bg-emerald-400'
-                        : 'border-slate-600 bg-slate-900/90'
+                        ? 'border-lime-200 bg-lime-400'
+                        : 'border-slate-500 bg-slate-900/90'
                     }`}
                   />
                 ))
@@ -210,7 +207,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
                         !m.alive
                           ? 'border-slate-800 bg-slate-950/70 text-slate-600 line-through'
                           : m.active
-                            ? 'border-emerald-300 bg-emerald-950/90 text-white'
+                            ? 'border-lime-300 bg-emerald-950/90 text-white'
                             : 'border-slate-600/70 bg-slate-900/85 text-slate-300'
                       }`}
                     >
@@ -224,43 +221,37 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
           </div>
         </div>
 
-        {/* Center Metallic Shield Crest: Pause II + 99 Timer + Audio */}
-        <div className="flex flex-col items-center shrink-0">
-          <div className="flex items-start gap-1.5">
+        {/* Center Fiery Comic VS Emblem + Compact Controls */}
+        <div className="flex flex-col items-center shrink-0 -mt-1">
+          <div
+            className="font-display select-none text-3xl sm:text-5xl leading-none font-black italic tracking-tight bg-gradient-to-b from-yellow-200 via-orange-500 to-red-600 bg-clip-text text-transparent"
+            style={{ filter: 'drop-shadow(0 2px 0 #070a14) drop-shadow(0 -1px 0 #070a14) drop-shadow(2px 0 0 #070a14) drop-shadow(-2px 0 0 #070a14) drop-shadow(0 4px 10px rgba(234,88,12,0.55))' }}
+          >
+            VS
+          </div>
+          <div className="mt-0.5 flex items-center gap-1 rounded-full border border-slate-200/70 bg-[#070b14]/90 px-2 py-0.5 shadow-lg">
             <button
               type="button"
               onClick={onToggleMute}
-              className="pointer-events-auto mt-1 flex h-9 w-9 items-center justify-center rounded-lg border border-slate-500/60 bg-[#0d1320]/95 text-slate-200 hover:bg-slate-800"
+              className="pointer-events-auto flex h-6 w-6 items-center justify-center rounded-full text-slate-200 hover:text-amber-300"
               aria-label={muted ? 'Unmute Audio' : 'Mute Audio'}
             >
-              {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
             </button>
-
-            <div className="flex min-w-[68px] flex-col items-center rounded-xl border-2 border-slate-300/75 bg-gradient-to-b from-[#1e293b] via-[#0f172a] to-[#090d16] px-3 py-1 shadow-[0_8px_22px_rgba(0,0,0,0.85)]">
-              <button
-                type="button"
-                onClick={onPause}
-                className="pointer-events-auto flex items-center justify-center rounded px-2 py-0.5 text-slate-200 hover:text-amber-300"
-                aria-label="Pause Match"
-              >
-                <Pause className="h-3.5 w-3.5 fill-current" />
-              </button>
-              <span className="font-display text-2xl leading-none font-extrabold tabular-nums text-white">
-                {hud.mode === 'training' ? '∞' : hud.timer}
-              </span>
-              <span className="font-display mt-0.5 text-[8px] font-bold tracking-widest text-slate-300">
-                {hud.mode === '3v3'
-                  ? '3V3'
-                  : hud.mode === 'arcade'
-                    ? `STAGE ${hud.arcadeStage ?? 1}/${hud.arcadeTotalStages ?? 3}`
-                    : hud.mode === 'training'
-                      ? 'DOJO'
-                      : `ROUND ${hud.round}`}
-              </span>
-            </div>
+            <span className="font-display text-sm leading-none font-extrabold tabular-nums text-white px-0.5">
+              {hud.mode === 'training' ? '∞' : hud.timer}
+            </span>
+            <button
+              type="button"
+              onClick={onPause}
+              className="pointer-events-auto flex h-6 w-6 items-center justify-center rounded-full text-slate-200 hover:text-amber-300"
+              aria-label="Pause Match"
+            >
+              <Pause className="h-3.5 w-3.5 fill-current" />
+            </button>
           </div>
           {showFps && (
-            <span className="mt-1 rounded bg-[#090d16]/90 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-emerald-300">
+            <span className="mt-0.5 rounded bg-[#090d16]/90 px-1.5 py-0.5 text-[9px] font-bold tabular-nums text-lime-300">
               {hud.fps} FPS
             </span>
           )}
@@ -272,16 +263,19 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
         </div>
 
         {/* Opponent Cluster */}
-        <div className="flex flex-1 max-w-[44%] flex-row-reverse items-start gap-2 sm:gap-2.5 text-right">
-          {/* Beveled Crimson-Magenta Metallic Portrait Frame */}
-          <div className="relative h-12 w-14 sm:h-15 sm:w-16 shrink-0 skew-x-6 overflow-hidden rounded-lg border-2 border-rose-500 bg-[#090d16] shadow-[0_6px_18px_rgba(0,0,0,0.8)]">
+        <div className="flex flex-1 max-w-[44%] flex-row-reverse items-start gap-1.5 sm:gap-2 text-right">
+          {/* White-Trimmed Metallic Portrait Box + Lv. Badge */}
+          <div className="relative h-14 w-14 sm:h-16 sm:w-16 shrink-0 overflow-hidden rounded-sm border-2 border-slate-100 bg-[#090d16] shadow-[0_6px_18px_rgba(0,0,0,0.85)]">
             {portraits[hud.p2.id] && (
               <img
                 src={portraits[hud.p2.id]}
                 alt={hud.p2.name}
-                className="h-full w-full -skew-x-6 -scale-x-105 object-cover"
+                className={`h-full w-full object-cover ${hud.p2.id === 'doctor_doomsday' ? '' : '-scale-x-105'}`}
               />
             )}
+            <span className="font-display absolute bottom-0 right-0 rounded-tl bg-[#050810]/95 px-1 py-0.2 text-[9px] font-black tracking-wide text-white border-t border-l border-slate-300/70">
+              Lv. {hud.mode === 'arcade' ? hud.arcadeStage ?? 1 : 1}
+            </span>
           </div>
 
           <div className="flex-1 min-w-0 pt-0.5">
@@ -309,44 +303,38 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
               </div>
             </div>
 
-            {/* Beveled Steel-Framed Crimson/Red Health Bar */}
-            <div className="relative h-4 sm:h-4.5 w-full skew-x-12 overflow-hidden rounded-sm border-2 border-slate-300/80 bg-[#090d16] shadow-[0_4px_12px_rgba(0,0,0,0.75)]">
+            {/* Beveled Electric-Lime Opponent Health Bar matching Reference Art */}
+            <div className="relative h-4 sm:h-5 w-full skew-x-[22deg] overflow-hidden border-2 border-slate-100 bg-[#070b14] shadow-[0_4px_12px_rgba(0,0,0,0.85)]">
               <div
                 className="absolute inset-y-0 right-0 bg-amber-100/90 transition-[width] delay-150 duration-500 ease-out"
                 style={{ width: `${p2HpPct}%` }}
               />
               <div
-                className="relative ml-auto h-full bg-gradient-to-l from-red-600 via-rose-500 to-orange-500 transition-[width] duration-75"
+                className="relative ml-auto h-full bg-gradient-to-b from-lime-300 via-lime-400 to-emerald-500 transition-[width] duration-75"
                 style={{ width: `${p2HpPct}%` }}
               />
             </div>
 
-            {/* Violet Shadow Energy + Guard Sub-Strip */}
+            {/* Cyan Opponent Energy Sub-Strip + Guard */}
             <div className="mt-1 flex items-center justify-end gap-2">
-              <div className="flex items-center gap-1">
-                <span className="text-[10px] font-bold tabular-nums text-fuchsia-300">
-                  {hud.p2.meter}%
-                </span>
-                <div className="h-2 w-20 sm:w-28 skew-x-12 overflow-hidden rounded-sm border border-fuchsia-400/60 bg-slate-950/95">
+              <div className="flex items-center gap-1 w-16 sm:w-22 shrink-0">
+                <div className="h-1.5 flex-1 skew-x-[18deg] overflow-hidden border border-slate-400/70 bg-slate-950/95">
                   <div
-                    className={`ml-auto h-full transition-[width] duration-75 ${
-                      hud.p2.meter >= 100
-                        ? 'bg-gradient-to-l from-fuchsia-300 via-purple-400 to-amber-300'
-                        : 'bg-gradient-to-l from-purple-600 to-fuchsia-400'
-                    }`}
-                    style={{ width: `${hud.p2.meter}%` }}
-                  />
-                </div>
-                <Flame className="h-3 w-3 shrink-0 text-fuchsia-400" />
-              </div>
-              <div className="flex items-center gap-1 flex-1 min-w-0">
-                <div className="h-1.5 flex-1 skew-x-12 overflow-hidden rounded-sm border border-slate-600/70 bg-slate-950/95">
-                  <div
-                    className="ml-auto h-full bg-rose-400 transition-[width] duration-75"
+                    className="ml-auto h-full bg-sky-300 transition-[width] duration-75"
                     style={{ width: `${p2GuardPct}%` }}
                   />
                 </div>
-                <Shield className="h-3 w-3 shrink-0 text-slate-400" />
+                <Shield className="h-2.5 w-2.5 shrink-0 text-sky-300" />
+              </div>
+              <div className="relative h-2.5 flex-1 skew-x-[22deg] overflow-hidden border border-slate-100/90 bg-[#070b14] shadow-md">
+                <div
+                  className={`ml-auto h-full transition-[width] duration-75 ${
+                    hud.p2.meter >= 100
+                      ? 'bg-gradient-to-l from-cyan-200 via-sky-300 to-amber-300'
+                      : 'bg-gradient-to-l from-sky-600 via-sky-400 to-cyan-200'
+                  }`}
+                  style={{ width: `${hud.p2.meter}%` }}
+                />
               </div>
             </div>
 
@@ -387,13 +375,13 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
       </div>
 
       {/* Upper-Third Announcement Banner, Rivalry Dialogue & Fiery Gold Combo Callouts */}
-      <div className="flex flex-1 flex-col items-center justify-start pt-2">
+      <div className="flex flex-1 flex-col items-center justify-start pt-0.5">
         {hud.bannerText && (
           <div
             key={hud.bannerText}
-            className="animate-banner-slam rounded-lg border border-amber-400/75 bg-[#090d16]/90 px-5 py-1.5 text-center shadow-[0_10px_28px_rgba(0,0,0,0.85)]"
+            className="animate-banner-slam rounded-lg border border-amber-400/75 bg-[#090d16]/90 px-4 py-1 text-center shadow-[0_10px_28px_rgba(0,0,0,0.85)]"
           >
-            <span className="font-display text-base sm:text-xl font-extrabold tracking-widest text-amber-300">
+            <span className="font-display text-sm sm:text-lg font-extrabold tracking-widest text-amber-300">
               {hud.bannerText}
             </span>
           </div>
@@ -402,16 +390,16 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
         {hud.dialogueLine && (
           <div
             data-testid="rivalry-dialogue"
-            className={`mt-1.5 max-w-xl rounded-lg border px-4 py-1.5 text-center shadow-lg ${
+            className={`mt-1 max-w-md rounded-md border px-3 py-0.5 text-center shadow-lg ${
               hud.dialogueLine.side === 'p1'
-                ? 'border-sky-400/60 bg-[#090d16]/92 text-sky-100'
-                : 'border-rose-400/60 bg-[#090d16]/92 text-rose-100'
+                ? 'border-sky-400/60 bg-[#090d16]/88 text-sky-100'
+                : 'border-rose-400/60 bg-[#090d16]/88 text-rose-100'
             }`}
           >
-            <span className="font-display mr-2 text-[10px] font-extrabold tracking-widest text-amber-300">
+            <span className="font-display mr-1.5 text-[9px] font-extrabold tracking-widest text-amber-300">
               {hud.dialogueLine.speaker}:
             </span>
-            <span className="text-xs font-medium italic">&ldquo;{hud.dialogueLine.text}&rdquo;</span>
+            <span className="text-[11px] font-medium italic">&ldquo;{hud.dialogueLine.text}&rdquo;</span>
           </div>
         )}
 

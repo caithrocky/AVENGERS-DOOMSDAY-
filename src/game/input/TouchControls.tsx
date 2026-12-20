@@ -237,27 +237,23 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
             }
           }}
           onTouchCancel={() => resetStick()}
-          className={`relative flex h-28 w-28 items-center justify-center rounded-full border-2 bg-gradient-to-b from-[#1e293b]/88 via-[#0f172a]/90 to-[#090d16]/95 shadow-[0_8px_24px_rgba(0,0,0,0.8)] ${
-            isFlying ? 'border-sky-400' : 'border-slate-200/70'
+          className={`relative flex h-28 w-28 items-center justify-center rounded-full border-2 shadow-[0_8px_24px_rgba(0,0,0,0.6)] ${
+            isFlying
+              ? 'border-sky-300/90 bg-sky-950/35'
+              : 'border-slate-200/70 bg-[#1e2948]/35'
           }`}
           style={{ touchAction: 'none' }}
           aria-label="Movement Stick"
         >
-          <span className="font-display pointer-events-none absolute top-1.5 text-[9px] font-bold tracking-wider text-slate-300/90">
-            {isFlying ? '▲ FLY' : '▲ JUMP'}
-          </span>
-          {isFlying && (
-            <span className="font-display pointer-events-none absolute bottom-1.5 text-[8px] font-bold tracking-wider text-sky-300/90">
-              ▼ DOWN
-            </span>
-          )}
-          <span className="pointer-events-none absolute left-2 text-[10px] font-black text-slate-300/85">◀</span>
-          <span className="pointer-events-none absolute right-2 text-[10px] font-black text-slate-300/85">▶</span>
+          <span className="pointer-events-none absolute top-2 text-[10px] font-black text-slate-100/80">▲</span>
+          <span className="pointer-events-none absolute bottom-2 text-[10px] font-black text-slate-100/80">▼</span>
+          <span className="pointer-events-none absolute left-2 text-[10px] font-black text-slate-100/80">◀</span>
+          <span className="pointer-events-none absolute right-2 text-[10px] font-black text-slate-100/80">▶</span>
 
-          <div className="pointer-events-none h-16 w-16 rounded-full border border-slate-400/40 bg-[#090d16]/70" />
+          <div className="pointer-events-none h-16 w-16 rounded-full border border-slate-200/35 bg-slate-900/25" />
           <div
             ref={knobRef}
-            className="pointer-events-none absolute h-12 w-12 rounded-full border-2 border-slate-100/90 bg-gradient-to-b from-slate-300/85 via-slate-500/85 to-slate-800/95 shadow-lg will-change-transform"
+            className="pointer-events-none absolute h-12 w-12 rounded-full border-2 border-slate-100/85 bg-gradient-to-b from-slate-200/65 to-slate-500/45 shadow-lg will-change-transform"
           />
         </div>
       </div>
@@ -319,51 +315,51 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
             </button>
           )}
 
-          {/* Violet Special Medallion */}
+          {/* Special Blast Medallion */}
           <button
             type="button"
             {...bindActionProps('special')}
-            className={`font-display flex h-14 w-14 flex-col items-center justify-center rounded-full border-2 text-[9px] font-extrabold tracking-wider transition-transform ${
+            className={`font-display flex h-13 w-13 flex-col items-center justify-center rounded-full border-2 text-[8px] font-extrabold tracking-wider transition-transform ${
               specialReady
-                ? 'border-purple-300 bg-gradient-to-b from-purple-500/45 to-purple-950/95 text-purple-100 shadow-[0_6px_16px_rgba(168,85,247,0.35)] active:scale-90'
-                : 'border-slate-600/70 bg-[#090d16]/82 text-slate-500'
+                ? 'border-sky-200/90 bg-[#1e3a8a]/55 text-white shadow-[0_6px_18px_rgba(56,189,248,0.45)] active:scale-90'
+                : 'border-slate-300/45 bg-[#0f172a]/45 text-slate-300/70'
             }`}
             style={{ touchAction: 'none' }}
           >
-            <Zap className="h-4 w-4 mb-0.5" />
-            <span>SPECIAL</span>
+            <Zap className="h-5 w-5" />
+            <span className="leading-none mt-0.5">POW</span>
           </button>
 
-          {/* Magenta Ultimate Medallion */}
+          {/* Ultimate Medallion */}
           <button
             type="button"
             {...bindActionProps('ultimate')}
-            className={`font-display flex h-15 w-15 flex-col items-center justify-center rounded-full border-2 text-[9px] font-extrabold tracking-wider transition-transform ${
+            className={`font-display flex h-14 w-14 flex-col items-center justify-center rounded-full border-2 text-[8px] font-extrabold tracking-wider transition-transform ${
               ultimateReady
-                ? 'border-fuchsia-300 bg-gradient-to-b from-fuchsia-500/80 to-purple-950/95 text-white shadow-[0_6px_20px_rgba(217,70,239,0.5)] active:scale-90'
-                : 'border-slate-600/70 bg-[#090d16]/82 text-slate-400'
+                ? 'border-cyan-200 bg-gradient-to-b from-sky-400/80 to-indigo-800/85 text-white shadow-[0_6px_22px_rgba(56,189,248,0.65)] active:scale-90'
+                : 'border-slate-300/45 bg-[#0f172a]/45 text-slate-200/80'
             }`}
             style={{ touchAction: 'none' }}
           >
-            <Sparkles className="h-4 w-4 mb-0.5" />
-            <span className="tabular-nums">{ultimateReady ? 'ULTIMATE' : `${Math.min(100, meter)}%`}</span>
+            <Sparkles className="h-5 w-5" />
+            <span className="tabular-nums leading-none mt-0.5">{ultimateReady ? 'ULT' : `${Math.min(100, meter)}%`}</span>
           </button>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          {/* Cyan Dash Medallion */}
+        <div className="flex items-center gap-2">
+          {/* Dash / Evade Medallion */}
           <button
             type="button"
             {...bindActionProps('dodge')}
-            className={`font-display flex h-13 w-13 flex-col items-center justify-center rounded-full border-2 text-[10px] font-extrabold tracking-wide transition-transform ${
+            className={`font-display flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 text-[8px] font-extrabold tracking-wide transition-transform ${
               pressedBtn === 'dodge'
-                ? 'scale-90 border-cyan-200 bg-cyan-500/85 text-white'
-                : 'border-cyan-400 bg-gradient-to-b from-cyan-500/35 to-[#090d16]/92 text-cyan-200 shadow-[0_4px_14px_rgba(34,211,238,0.25)]'
+                ? 'scale-90 border-white bg-sky-500/75 text-white'
+                : 'border-slate-100/80 bg-[#1e2948]/50 text-white shadow-[0_4px_14px_rgba(0,0,0,0.45)]'
             }`}
             style={{ touchAction: 'none' }}
           >
-            <Wind className="h-3.5 w-3.5 mb-0.5" />
-            <span>DASH</span>
+            <Wind className="h-4 w-4" />
+            <span className="leading-none mt-0.5">DASH</span>
           </button>
 
           {/* Guard / Perfect Parry Hold Medallion */}
@@ -408,45 +404,45 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
               inputManager.setTouchBlock(false);
               setPressedBtn(null);
             }}
-            className={`font-display flex h-13 w-13 flex-col items-center justify-center rounded-full border-2 text-[10px] font-extrabold tracking-wide transition-transform ${
+            className={`font-display flex h-13 w-13 flex-col items-center justify-center rounded-full border-2 text-[8px] font-extrabold tracking-wide transition-transform ${
               pressedBtn === 'block'
-                ? 'scale-90 border-sky-300 bg-sky-600/85 text-white'
-                : 'border-slate-200/80 bg-gradient-to-b from-slate-700/65 to-[#090d16]/94 text-slate-100'
+                ? 'scale-90 border-white bg-sky-500/80 text-white'
+                : 'border-slate-100/85 bg-[#1e2948]/55 text-white shadow-[0_4px_14px_rgba(0,0,0,0.5)]'
             }`}
             style={{ touchAction: 'none' }}
           >
-            <Shield className="h-4 w-4 mb-0.5" />
-            <span>GUARD</span>
+            <Shield className="h-5 w-5" />
+            <span className="leading-none mt-0.5">BLOCK</span>
           </button>
 
-          {/* Crimson Heavy Attack Medallion */}
+          {/* Heavy Attack Medallion */}
           <button
             type="button"
             {...bindActionProps('heavy')}
-            className={`font-display flex h-15 w-15 flex-col items-center justify-center rounded-full border-2 text-[10px] font-extrabold tracking-wide transition-transform ${
+            className={`font-display flex h-14 w-14 flex-col items-center justify-center rounded-full border-2 text-[8px] font-extrabold tracking-wide transition-transform ${
               pressedBtn === 'heavy'
-                ? 'scale-90 border-orange-200 bg-orange-500/90 text-white'
-                : 'border-orange-400 bg-gradient-to-b from-orange-600/40 to-[#160a06]/94 text-orange-100'
+                ? 'scale-90 border-white bg-amber-500/85 text-white'
+                : 'border-slate-100/85 bg-[#1e2948]/55 text-white shadow-[0_4px_16px_rgba(0,0,0,0.55)]'
             }`}
             style={{ touchAction: 'none' }}
           >
-            <Flame className="h-4 w-4 mb-0.5" />
-            <span>HEAVY</span>
+            <Flame className="h-5 w-5" />
+            <span className="leading-none mt-0.5">HEAVY</span>
           </button>
 
-          {/* Primary Gold Attack Medallion */}
+          {/* Primary Punch / Strike Medallion */}
           <button
             type="button"
             {...bindActionProps('light')}
-            className={`font-display flex h-18 w-18 flex-col items-center justify-center rounded-full border-2 text-xs font-extrabold tracking-wider transition-transform ${
+            className={`font-display flex h-16 w-16 flex-col items-center justify-center rounded-full border-2 text-[9px] font-extrabold tracking-wider transition-transform ${
               pressedBtn === 'light'
-                ? 'scale-90 border-yellow-100 bg-amber-400/95 text-slate-950'
-                : 'border-amber-300 bg-gradient-to-b from-amber-500/50 via-amber-700/65 to-[#140e04]/95 text-amber-100 shadow-[0_6px_18px_rgba(245,158,11,0.35)]'
+                ? 'scale-90 border-white bg-sky-400/90 text-slate-950'
+                : 'border-white/95 bg-[#1e3a8a]/60 text-white shadow-[0_6px_22px_rgba(56,189,248,0.45)]'
             }`}
             style={{ touchAction: 'none' }}
           >
-            <Swords className="h-5 w-5 mb-0.5" />
-            <span>ATTACK</span>
+            <Swords className="h-6 w-6" />
+            <span className="leading-none mt-0.5">STRIKE</span>
           </button>
         </div>
       </div>

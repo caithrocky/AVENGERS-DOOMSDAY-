@@ -87,13 +87,25 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "revision": "9a87059a0766efbb81e0e179c3e4da41"
   }, {
     "url": "index.html",
-    "revision": "fac57c1c74e08419bce2ac6a299ae6c0"
+    "revision": "a230a60e0365f9a913f1cfd321775592"
   }, {
     "url": "icon.svg",
     "revision": "2f36c1f6435c7991da426a0a07a9f70e"
   }, {
     "url": "apple-touch-icon.png",
     "revision": "36c1565cef65f8c00bbe446de0d05253"
+  }, {
+    "url": "src/assets/sprites/iron_man_portrait_hd.png",
+    "revision": "2ab19f54388a0690a9e0057f5b4d6eb3"
+  }, {
+    "url": "src/assets/sprites/iron_man_hd.png",
+    "revision": "27661e9b5e521fa6ba20ec8f790ecec8"
+  }, {
+    "url": "src/assets/sprites/doctor_doom_portrait_hd.png",
+    "revision": "1bbbb934762e6fbf47bcfd02497d4caf"
+  }, {
+    "url": "src/assets/sprites/doctor_doom_hd.png",
+    "revision": "6dc3d93658999934776f137a7f7144dd"
   }, {
     "url": "src/assets/images/skybox_helicarrier_1797431968155.jpg",
     "revision": "7ceaabe644c035900199d1320cb902b2"
@@ -104,19 +116,43 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "url": "src/assets/images/skybox_bifrost_1797431967809.jpg",
     "revision": "c9b3101f0b8b758373e09ce09fa212d8"
   }, {
-    "url": "assets/skybox_helicarrier_1797431968155-a56S_48W.jpg",
-    "revision": null
+    "url": "src/assets/images/neo_tokyo_hd_stage_1797699723076.jpg",
+    "revision": "14b70696da4669b031fb4897efebba5b"
   }, {
-    "url": "assets/skybox_citadel_1797431968454-Ddouv6d9.jpg",
+    "url": "src/assets/images/citadel_hd_stage_1797699725041.jpg",
+    "revision": "082f019fd218adbdc949b475cf1818ef"
+  }, {
+    "url": "assets/skybox_helicarrier_1797431968155-a56S_48W.jpg",
     "revision": null
   }, {
     "url": "assets/skybox_bifrost_1797431967809-5B56xFQd.jpg",
     "revision": null
   }, {
-    "url": "assets/index-DfvEAvWd.js",
+    "url": "assets/neo_tokyo_hd_stage_1797699723076-CrNvMGjf.jpg",
     "revision": null
   }, {
-    "url": "assets/index-Dc0GmRzX.css",
+    "url": "assets/iron_man_portrait_hd-C859uZ85.png",
+    "revision": null
+  }, {
+    "url": "assets/iron_man_hd-BSPVwK72.png",
+    "revision": null
+  }, {
+    "url": "assets/index-fGAwyl94.css",
+    "revision": null
+  }, {
+    "url": "assets/index-Bz9x7qq1.js",
+    "revision": null
+  }, {
+    "url": "assets/doctor_doom_portrait_hd--lnM4JAt.png",
+    "revision": null
+  }, {
+    "url": "assets/doctor_doom_hd-DdKeTpZW.png",
+    "revision": null
+  }, {
+    "url": "assets/citadel_hd_stage_1797699725041-CAC0p50l.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/file_000000008eb48210841990eaa69c3334_cec628b8.png",
     "revision": null
   }, {
     "url": "assets/aistudio/file_000000005b8481f593fb54a6bf06b8fd_2d13148b.png",
@@ -141,7 +177,7 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "revision": "2f0ef973338d7ee4d6e19c4df00965df"
   }, {
     "url": "manifest.webmanifest",
-    "revision": "5eef7eca25d0d0dbc14dfa525d266ccd"
+    "revision": "c15cef949f2ad8be33075b6b02ac16c8"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html")));
