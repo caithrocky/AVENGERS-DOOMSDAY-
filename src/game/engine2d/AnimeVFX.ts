@@ -32,7 +32,7 @@ export interface Projectile2D {
   maxLife: number;
   spin: number;
   returning?: boolean;
-  kind: 'energy' | 'shield' | 'web' | 'hammer' | 'beam' | 'orb' | 'blade';
+  kind: 'energy' | 'shield' | 'web' | 'hammer' | 'beam' | 'orb' | 'blade' | 'rocket' | 'plasma';
 }
 
 interface Particle {
@@ -396,6 +396,17 @@ export class AnimeVFX {
     });
   }
 
+  public spawnExplosion(x: number, y: number, color: string, big = false): void {
+    const isGreen = color.toLowerCase().includes('22c55e') || color.toLowerCase().includes('4ade80');
+    const core = isGreen ? '#4ade80' : '#f97316';
+    const outer = isGreen ? '#22c55e' : '#facc15';
+    this.spawnShockwave(x, y, core, big ? 2.6 : 1.7, false);
+    this.spawnShockwave(x, y, outer, big ? 1.85 : 1.2, false);
+    this.spawnImpactBurst(x, y, core, big ? 18 : 11, big ? 10 : 7.5, big ? 0.44 : 0.34);
+    this.spawnDustPuff(x, Math.max(0.08, y * 0.25), '#475569', big ? 7 : 4);
+    this.addFloorMark(x, 'scorch', isGreen ? '#052e16' : '#0f172a', big ? 0.85 : 0.55);
+  }
+
   public getNearestIncomingDist(targetSide: 'p1' | 'p2', targetX: number): number {
     let best = -1;
     for (const p of this.projectiles) {
@@ -730,6 +741,69 @@ export class AnimeVFX {
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.ellipse(r * 0.45, 0, r * 0.9, r * 0.26, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.kind === 'rocket') {
+        // Sleek Iron Man mini explosive wrist-rocket with blazing exhaust plume & smoke trail!
+        const flick = 0.72 + Math.sin(p.spin * 46) * 0.28;
+        // Flame plume behind rocket
+        ctx.fillStyle = 'rgba(249,115,22,0.85)';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.55, -r * 0.22);
+        ctx.lineTo(-r * (1.85 + flick * 0.9), 0);
+        ctx.lineTo(-r * 0.55, r * 0.22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.55, -r * 0.12);
+        ctx.lineTo(-r * (1.25 + flick * 0.45), 0);
+        ctx.lineTo(-r * 0.55, r * 0.12);
+        ctx.closePath();
+        ctx.fill();
+        // Metallic crimson/gold warhead body & stabilizer fins
+        ctx.strokeStyle = '#060910';
+        ctx.lineWidth = 2.4;
+        ctx.fillStyle = '#b91c1c';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.55, -r * 0.24);
+        ctx.lineTo(r * 0.48, -r * 0.24);
+        ctx.quadraticCurveTo(r * 1.15, 0, r * 0.48, r * 0.24);
+        ctx.lineTo(-r * 0.55, r * 0.24);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Gold noseband & tail fins
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(r * 0.12, -r * 0.22, r * 0.34, r * 0.44);
+        ctx.fillStyle = '#991b1b';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.55, -r * 0.24);
+        ctx.lineTo(-r * 0.85, -r * 0.48);
+        ctx.lineTo(-r * 0.22, -r * 0.24);
+        ctx.closePath();
+        ctx.moveTo(-r * 0.55, r * 0.24);
+        ctx.lineTo(-r * 0.85, r * 0.48);
+        ctx.lineTo(-r * 0.22, r * 0.24);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (p.kind === 'plasma') {
+        // Crackling Doctor Doom emerald plasma bolt
+        ctx.fillStyle = p.color;
+        ctx.strokeStyle = '#060910';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(-r * 1.75, -r * 0.22);
+        ctx.lineTo(r * 0.2, -r * 0.52);
+        ctx.lineTo(r * 1.15, 0);
+        ctx.lineTo(r * 0.2, r * 0.52);
+        ctx.lineTo(-r * 1.75, r * 0.22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#dcfce7';
+        ctx.beginPath();
+        ctx.ellipse(r * 0.28, 0, r * 0.58, r * 0.22, 0, 0, Math.PI * 2);
         ctx.fill();
       } else {
         // Stylized cel energy blast orb with tail

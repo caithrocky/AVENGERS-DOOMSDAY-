@@ -87,7 +87,7 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "revision": "9a87059a0766efbb81e0e179c3e4da41"
   }, {
     "url": "index.html",
-    "revision": "d00f3d61ba35e3aedef9385b90560943"
+    "revision": "da42612699274e749221589bf7f74b53"
   }, {
     "url": "icon.svg",
     "revision": "2f36c1f6435c7991da426a0a07a9f70e"
@@ -140,7 +140,7 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "url": "assets/index-fGAwyl94.css",
     "revision": null
   }, {
-    "url": "assets/index-BY30-sC0.js",
+    "url": "assets/index-Oof91haG.js",
     "revision": null
   }, {
     "url": "assets/doctor_doom_portrait_hd--lnM4JAt.png",

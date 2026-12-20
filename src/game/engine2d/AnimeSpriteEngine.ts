@@ -455,9 +455,14 @@ interface LimbRigAngles {
   energyBoost: number;
 }
 
+function clamp(v: number, min: number, max: number): number {
+  return v < min ? min : v > max ? max : v;
+}
+
 /**
  * Computes realistic, weighty, Capcom/MvC2 articulated joint angles
- * for every combat state (positive angle rotates FORWARD toward the opponent).
+ * for every combat state (in facing-right screen space: negative angle swings
+ * a hanging limb FORWARD/UP; positive angle swings a limb BACK or bends a knee back).
  */
 function computeRigAngles(s: FighterDrawState, isDoom: boolean): LimbRigAngles {
   const t = s.time;
@@ -468,10 +473,10 @@ function computeRigAngles(s: FighterDrawState, isDoom: boolean): LimbRigAngles {
     bodyLean: breath * 0.015,
     bodyBobY: breath * 0.012,
     headRot: -breath * 0.025,
-    backUpper: breath * 0.05,
-    backFore: -breath * 0.08,
+    backUpper: breath * 0.04,
+    backFore: -breath * 0.07,
     frontUpper: -breath * 0.04,
-    frontFore: breath * 0.07,
+    frontFore: breath * 0.06,
     backThigh: 0,
     backShin: 0,
     frontThigh: 0,
@@ -481,205 +486,225 @@ function computeRigAngles(s: FighterDrawState, isDoom: boolean): LimbRigAngles {
     energyBoost: 0,
   };
 
+  let out: LimbRigAngles = base;
+
   if (s.state === 'move') {
     const cyc = t * 10.5;
     const sw = Math.sin(cyc);
     const lift = Math.max(0, Math.cos(cyc));
-    return {
+    out = {
       ...base,
-      bodyLean: 0.085,
-      bodyBobY: -Math.abs(Math.cos(cyc)) * 0.032,
+      bodyLean: 0.09,
+      bodyBobY: -Math.abs(Math.cos(cyc)) * 0.028,
       headRot: -0.06,
-      frontThigh: -sw * 0.42,
-      frontShin: Math.max(0, sw) * 0.42 - lift * 0.12,
-      backThigh: sw * 0.42,
-      backShin: Math.max(0, -sw) * 0.42,
-      frontUpper: sw * 0.34,
-      frontFore: -0.18 - Math.max(0, sw) * 0.22,
-      backUpper: -sw * 0.34,
-      backFore: -0.14 - Math.max(0, -sw) * 0.18,
+      frontThigh: -sw * 0.38,
+      frontShin: Math.max(0, sw) * 0.38 + lift * 0.08,
+      backThigh: sw * 0.38,
+      backShin: Math.max(0, -sw) * 0.38,
+      frontUpper: sw * 0.32,
+      frontFore: -0.14 - Math.max(0, sw) * 0.18,
+      backUpper: -sw * 0.32,
+      backFore: -0.12 - Math.max(0, -sw) * 0.16,
       capeRot: -0.12 + Math.sin(t * 11) * 0.08,
     };
-  }
-
-  if (s.state === 'dodge') {
-    return {
+  } else if (s.state === 'dodge') {
+    out = {
       ...base,
-      bodyLean: 0.24,
+      bodyLean: 0.22,
       bodyBobY: -0.02,
       headRot: -0.14,
-      frontThigh: -0.36,
-      frontShin: 0.45,
-      backThigh: 0.34,
-      backShin: 0.25,
-      frontUpper: 0.42,
-      frontFore: -0.12,
-      backUpper: 0.58,
+      frontThigh: -0.26,
+      frontShin: 0.42,
+      backThigh: 0.28,
+      backShin: 0.22,
+      frontUpper: 0.38,
+      frontFore: -0.14,
+      backUpper: 0.48,
       backFore: -0.18,
       capeRot: -0.26,
       smearAlpha: 0.45,
     };
-  }
-
-  if (s.state === 'jump' || s.isFlying) {
-    return {
+  } else if (s.state === 'jump' || s.isFlying) {
+    const bob = Math.sin(t * 5.2) * 0.018;
+    out = {
       ...base,
-      bodyLean: 0.11,
-      bodyBobY: Math.sin(t * 6) * 0.015,
-      headRot: -0.05,
-      frontThigh: -0.44,
-      frontShin: 0.58,
-      backThigh: 0.22,
-      backShin: 0.32,
-      frontUpper: -0.22,
-      frontFore: -0.32,
-      backUpper: 0.35,
-      backFore: -0.24,
-      capeRot: -0.22 + Math.sin(t * 8) * 0.05,
+      bodyLean: isDoom ? 0.04 : 0.14,
+      bodyBobY: bob,
+      headRot: isDoom ? 0.02 : -0.1,
+      frontThigh: isDoom ? 0.56 : 0.72,
+      frontShin: isDoom ? 0.30 : 0.38,
+      backThigh: isDoom ? -0.34 : -0.52,
+      backShin: isDoom ? 0.24 : 0.34,
+      frontUpper: isDoom ? 0.08 : 0.32,
+      frontFore: isDoom ? -0.16 : 0.18,
+      backUpper: isDoom ? -0.18 : 0.36,
+      backFore: isDoom ? -0.14 : -0.18,
+      capeRot: -0.20 + Math.sin(t * 7.5) * 0.06,
+      energyBoost: 0.45,
     };
-  }
-
-  if (s.state === 'block') {
-    return {
+  } else if (s.state === 'block') {
+    out = {
       ...base,
-      bodyLean: -0.07,
-      bodyBobY: 0.018,
-      headRot: 0.06,
-      frontUpper: -0.68,
-      frontFore: -0.78,
-      backUpper: -0.55,
-      backFore: -0.68,
-      frontThigh: 0.06,
-      backThigh: 0.12,
+      bodyLean: -0.06,
+      bodyBobY: 0.014,
+      headRot: 0.08,
+      frontUpper: isDoom ? -0.92 : -0.74,
+      frontFore: isDoom ? -0.56 : -0.82,
+      backUpper: isDoom ? -0.46 : -1.18,
+      backFore: isDoom ? -0.22 : -0.48,
+      frontThigh: 0.08,
+      frontShin: 0.14,
+      backThigh: 0.08,
+      backShin: 0.10,
       capeRot: 0.06,
     };
-  }
-
-  if (s.state === 'hitstun' || s.state === 'stunned') {
-    return {
+  } else if (s.state === 'hitstun' || s.state === 'stunned') {
+    out = {
       ...base,
-      bodyLean: -0.22,
-      bodyBobY: 0.015,
-      headRot: -0.32,
-      frontUpper: 0.45,
-      frontFore: -0.28,
-      backUpper: 0.58,
-      backFore: -0.22,
-      frontThigh: -0.14,
-      frontShin: 0.18,
-      backThigh: 0.12,
+      bodyLean: -0.20,
+      bodyBobY: 0.016,
+      headRot: -0.22,
+      frontUpper: -0.42,
+      frontFore: -0.55,
+      backUpper: -0.82,
+      backFore: -0.36,
+      frontThigh: isDoom ? 0.14 : 0.22,
+      frontShin: 0.22,
+      backThigh: isDoom ? -0.10 : -0.12,
+      backShin: 0.18,
       capeRot: 0.18,
     };
-  }
-
-  if (s.state === 'knockdown' || s.state === 'ko') {
-    return {
+  } else if (s.state === 'knockdown' || s.state === 'ko') {
+    // Full-body rotation handled in drawRigLayers so head, torso, and straight parallel legs lie flat together!
+    out = {
       ...base,
-      bodyLean: -Math.PI * 0.45,
-      bodyBobY: -0.06,
-      headRot: -0.15,
-      frontUpper: -0.35,
-      backUpper: 0.35,
-      frontThigh: -0.18,
-      backThigh: 0.14,
-      capeRot: 0.08,
-    };
-  }
-
-  if (s.state === 'victory') {
-    const pulse = Math.sin(t * 5) * 0.05;
-    return {
-      ...base,
-      bodyLean: -0.05,
+      bodyLean: 0,
+      bodyBobY: 0,
       headRot: -0.08,
-      frontUpper: isDoom ? 0.25 : -1.45 + pulse,
-      frontFore: isDoom ? -0.35 : -0.12,
-      backUpper: isDoom ? -0.48 + pulse : -0.25,
-      backFore: isDoom ? -0.35 : 0.15,
+      frontUpper: -0.18,
+      frontFore: -0.06,
+      backUpper: 0.16,
+      backFore: 0.06,
+      frontThigh: isDoom ? 0.56 : 0.72,
+      frontShin: 0.06,
+      backThigh: isDoom ? -0.36 : -0.52,
+      backShin: 0.04,
+      capeRot: 0.04,
+    };
+  } else if (s.state === 'victory') {
+    const pulse = Math.sin(t * 5) * 0.05;
+    out = {
+      ...base,
+      bodyLean: -0.04,
+      headRot: -0.08,
+      frontUpper: isDoom ? 0.16 : -1.48 + pulse,
+      frontFore: isDoom ? -0.24 : -0.08,
+      backUpper: isDoom ? -0.52 + pulse : -0.18,
+      backFore: isDoom ? -0.28 : 0.10,
       capeRot: -0.18 + Math.sin(t * 4.5) * 0.08,
       energyBoost: 0.85,
     };
-  }
-
-  if (s.state === 'attack_startup' || s.state === 'attack_active' || s.state === 'attack_recovery') {
+  } else if (s.state === 'attack_startup' || s.state === 'attack_active' || s.state === 'attack_recovery') {
     const atk = s.activeAttack;
-    const isKick = atk === 'light_3' || atk === 'air_kick' || atk === 'heavy';
+    const isKick = atk === 'light_3' || atk === 'air_kick';
     const isCross = atk === 'light_2';
-    const isSpecial = atk === 'special' || atk === 'ultimate';
+    const isSingleSpecial = atk === 'special';
+    const isTwinHeavy = atk === 'heavy' || atk === 'ultimate';
 
-    // Smooth ease curve across startup / active / recovery
     let ext = 0;
-    if (s.state === 'attack_startup') ext = -0.38 * Math.min(1, p * 3.2);
+    if (s.state === 'attack_startup') ext = -0.32 * Math.min(1, p * 3.2);
     else if (s.state === 'attack_active') ext = 1.0;
     else ext = Math.max(0, 1 - (p - 0.52) * 2.1);
 
     if (isKick) {
-      return {
+      out = {
         ...base,
         bodyLean: -0.16 * ext,
         bodyBobY: -0.025 * Math.max(0, ext),
         headRot: 0.1 * ext,
-        frontThigh: -0.95 * ext,
-        frontShin: (ext > 0.35 ? -0.22 : 0.44) * Math.abs(ext),
-        backThigh: 0.16 * ext,
-        frontUpper: 0.48 * ext,
-        backUpper: -0.35 * ext,
-        capeRot: -0.24 * Math.max(0, ext),
+        frontThigh: -0.82 * ext,
+        frontShin: Math.max(0, (ext > 0.35 ? 0.04 : 0.42) * Math.abs(ext)),
+        backThigh: 0.14 * ext,
+        backShin: 0.06,
+        frontUpper: 0.36 * ext,
+        backUpper: -0.28 * ext,
+        capeRot: -0.22 * Math.max(0, ext),
         smearAlpha: s.state === 'attack_active' ? 0.92 : 0,
       };
-    }
-
-    if (isSpecial) {
-      return {
+    } else if (isSingleSpecial) {
+      const posExt = Math.max(0, ext);
+      out = {
+        ...base,
+        bodyLean: 0.10 * ext,
+        headRot: -0.08 * ext,
+        frontUpper: isDoom ? 0.14 * ext : -0.92 * ext,
+        frontFore: isDoom ? -0.12 * ext : 0.24 * posExt,
+        backUpper: isDoom ? -0.46 * ext : 0.26 * posExt,
+        backFore: isDoom ? 0.18 * posExt : -0.22 * posExt,
+        frontThigh: -0.10 * ext,
+        backThigh: 0.12 * ext,
+        capeRot: -0.12 * posExt,
+        smearAlpha: 0,
+        energyBoost: posExt * 1.15,
+      };
+    } else if (isTwinHeavy) {
+      const posExt = Math.max(0, ext);
+      out = {
         ...base,
         bodyLean: 0.14 * ext,
-        headRot: -0.08 * ext,
-        frontUpper: isDoom ? 0.18 * ext : -0.62 * ext,
-        frontFore: isDoom ? -0.15 * ext : -0.1 * ext,
-        backUpper: isDoom ? -0.32 * ext : -0.78 * ext,
-        backFore: isDoom ? -0.16 * ext : -0.08 * ext,
-        frontThigh: -0.1 * ext,
-        backThigh: 0.16 * ext,
-        capeRot: -0.14 * Math.max(0, ext),
-        smearAlpha: s.state === 'attack_active' ? 0.85 : 0,
-        energyBoost: Math.max(0, ext) * 1.15,
+        headRot: -0.10 * ext,
+        frontUpper: isDoom ? -1.96 * ext : -0.82 * ext,
+        frontFore: isDoom ? -0.08 * posExt : 0.20 * posExt,
+        backUpper: isDoom ? -0.44 * ext : -2.42 * posExt,
+        backFore: isDoom ? 0.18 * posExt : -0.06 * posExt,
+        frontThigh: -0.16 * ext,
+        frontShin: 0.18 * posExt,
+        backThigh: 0.18 * ext,
+        backShin: 0.10 * posExt,
+        capeRot: -0.22 * posExt,
+        smearAlpha: 0,
+        energyBoost: posExt * 1.45,
       };
-    }
-
-    if (isCross) {
-      // Rear arm whips straight across forward!
-      return {
+    } else if (isCross) {
+      const posExt = Math.max(0, ext);
+      out = {
         ...base,
         bodyLean: 0.18 * ext,
         headRot: -0.1 * ext,
-        backUpper: isDoom ? -0.46 * ext : -1.05 * ext,
-        backFore: isDoom ? -0.18 * ext : -0.12 * ext,
+        backUpper: isDoom ? -0.46 * ext : -2.18 * posExt,
+        backFore: isDoom ? -0.14 * ext : -0.12 * posExt,
         frontUpper: 0.34 * ext,
-        frontFore: -0.18 * ext,
-        frontThigh: -0.14 * ext,
-        backThigh: 0.15 * ext,
-        capeRot: -0.12 * Math.max(0, ext),
+        frontFore: -0.16 * ext,
+        frontThigh: -0.12 * ext,
+        backThigh: 0.12 * ext,
+        capeRot: -0.12 * posExt,
         smearAlpha: s.state === 'attack_active' ? 0.9 : 0,
       };
+    } else {
+      const posExt = Math.max(0, ext);
+      out = {
+        ...base,
+        bodyLean: 0.14 * ext,
+        headRot: -0.08 * ext,
+        frontUpper: isDoom ? -1.62 * posExt : -0.90 * ext,
+        frontFore: isDoom ? 0.22 * posExt : 0.26 * posExt,
+        backUpper: 0.28 * posExt,
+        backFore: -0.18 * ext,
+        frontThigh: -0.10 * ext,
+        backThigh: 0.12 * ext,
+        capeRot: -0.09 * posExt,
+        smearAlpha: s.state === 'attack_active' ? 0.88 : 0,
+      };
     }
-
-    // Crisp jab / lead straight punch (front arm snaps out straight toward opponent!)
-    return {
-      ...base,
-      bodyLean: 0.14 * ext,
-      headRot: -0.08 * ext,
-      frontUpper: -0.62 * ext,
-      frontFore: -0.06 * ext,
-      backUpper: 0.3 * ext,
-      backFore: -0.18 * ext,
-      frontThigh: -0.12 * ext,
-      backThigh: 0.14 * ext,
-      capeRot: -0.09 * Math.max(0, ext),
-      smearAlpha: s.state === 'attack_active' ? 0.88 : 0,
-    };
   }
 
-  return base;
+  return {
+    ...out,
+    bodyLean: clamp(out.bodyLean, -Math.PI * 0.46, 0.42),
+    headRot: clamp(out.headRot, -0.35, 0.32),
+    backShin: clamp(out.backShin, 0.0, 1.35),
+    frontShin: clamp(out.frontShin, 0.0, 1.35),
+  };
 }
 
 /**
@@ -752,6 +777,13 @@ export function drawHdSpriteFighter(
     }
 
     // Enter sprite pixel space (origin at bottom center of sprite!)
+    const isFlatKO = s.state === 'knockdown' || s.state === 'ko';
+    if (isFlatKO) {
+      // Rotate entire body flat onto the floor line so head, torso & straight legs lie aligned on the ground!
+      target.translate(-drawH * 0.04, -drawH * 0.26);
+      target.rotate(-Math.PI * 0.5);
+      target.translate(0, drawH * 0.44);
+    }
     target.scale(dirMul * scale, scale);
     target.translate(-rig.w * 0.5, -rig.h + spec.footPadPx + angles.bodyBobY * rig.h);
     target.imageSmoothingEnabled = true;
@@ -771,7 +803,53 @@ export function drawHdSpriteFighter(
       target.restore();
     };
 
-    // Helper: draw nested 2-segment limb (upper -> forearm, or thigh -> shin) with true kinematic chain!
+    const drawThrusterFlame = (fx: number, fy: number, lenMul = 1.0, widMul = 1.0) => {
+      const flick = 0.78 + Math.sin(s.time * 38 + fx) * 0.22;
+      const fh = 64 * lenMul * flick;
+      const fw = 18 * widMul;
+      const tg = target.createRadialGradient(fx, fy + fh * 0.32, 2, fx, fy + fh * 0.45, fh * 0.9);
+      tg.addColorStop(0, 'rgba(224,242,254,0.96)');
+      tg.addColorStop(0.32, 'rgba(56,189,248,0.82)');
+      tg.addColorStop(0.7, 'rgba(14,165,233,0.28)');
+      tg.addColorStop(1, 'rgba(14,165,233,0)');
+      target.fillStyle = tg;
+      target.beginPath();
+      target.moveTo(fx - fw, fy);
+      target.quadraticCurveTo(fx - fw * 0.65, fy + fh * 0.75, fx, fy + fh);
+      target.quadraticCurveTo(fx + fw * 0.65, fy + fh * 0.75, fx + fw, fy);
+      target.closePath();
+      target.fill();
+      target.fillStyle = 'rgba(255,255,255,0.92)';
+      target.beginPath();
+      target.moveTo(fx - fw * 0.42, fy);
+      target.lineTo(fx, fy + fh * 0.56);
+      target.lineTo(fx + fw * 0.42, fy);
+      target.closePath();
+      target.fill();
+    };
+
+    const isAirborne = s.isFlying || s.y > 0.12;
+    const isFiringSingle = s.state === 'attack_active' && s.activeAttack === 'special';
+    const isFiringTwin = s.state === 'attack_active' && (s.activeAttack === 'heavy' || s.activeAttack === 'ultimate');
+
+    const drawMuzzleFlare = (mx: number, my: number, isGreen: boolean, big = false) => {
+      const r = big ? 48 : 38;
+      const mg = target.createRadialGradient(mx, my, 3, mx, my, r);
+      if (isGreen) {
+        mg.addColorStop(0, 'rgba(220,252,231,0.96)');
+        mg.addColorStop(0.4, 'rgba(34,197,94,0.72)');
+        mg.addColorStop(1, 'rgba(34,197,94,0)');
+      } else {
+        mg.addColorStop(0, 'rgba(255,251,235,0.98)');
+        mg.addColorStop(0.35, 'rgba(251,146,60,0.82)');
+        mg.addColorStop(1, 'rgba(249,115,22,0)');
+      }
+      target.fillStyle = mg;
+      target.beginPath();
+      target.arc(mx, my, r, 0, Math.PI * 2);
+      target.fill();
+    };
+
     const drawLimbChain = (
       upperKey: string,
       lowerKey: string,
@@ -789,17 +867,31 @@ export function drawHdSpriteFighter(
       target.translate(ux, uy);
       target.rotate(upperAngle * dirMul);
       target.translate(-ux, -uy);
-      // Small subtle dark joint plug tucked strictly behind the knee/elbow seam (no polka-dot stroke)
       target.fillStyle = spec.socketColor;
       target.beginPath();
       target.arc(lx, ly, 10, 0, Math.PI * 2);
       target.fill();
       target.drawImage(up.canvas, up.ox, up.oy);
-      // Child segment inherits parent rotation & rotates around its exact elbow/knee joint!
       target.translate(lx, ly);
       target.rotate(lowerAngle * dirMul);
       target.translate(-lx, -ly);
+      if (isIron && isAirborne) {
+        if (lowerKey === 'backShin') drawThrusterFlame(50, 446, 1.15, 0.95);
+        else if (lowerKey === 'frontShin') drawThrusterFlame(366, 446, 1.25, 1.05);
+      }
       target.drawImage(lo.canvas, lo.ox, lo.oy);
+      if (isIron && isAirborne) {
+        if (lowerKey === 'backForearm') drawThrusterFlame(58, 170, 0.56, 0.52);
+        else if (lowerKey === 'frontForearm') drawThrusterFlame(384, 176, 0.58, 0.55);
+      }
+      if (isIron && (isFiringSingle || isFiringTwin)) {
+        if (lowerKey === 'frontForearm') drawMuzzleFlare(418, 152, false, isFiringTwin);
+        if (isFiringTwin && lowerKey === 'backForearm') drawMuzzleFlare(34, 148, false, true);
+      }
+      if (isDoom && isFiringTwin) {
+        if (lowerKey === 'frontForearm') drawMuzzleFlare(348, 272, true, true);
+        if (lowerKey === 'backForearm') drawMuzzleFlare(52, 120, true, true);
+      }
       target.restore();
     };
 
@@ -892,19 +984,25 @@ export function drawHdSpriteFighter(
     drawLimbChain('frontUpperArm', 'frontForearm', angles.frontUpper, angles.frontFore);
     target.restore();
 
-    // Subtle boot thruster flames when Iron Man jumps/flies!
-    if (isIron && (s.isFlying || s.y > 0.12)) {
-      const flicker = 0.75 + Math.sin(s.time * 36) * 0.25;
-      for (const [fx, fy] of [[42, 448], [362, 446]]) {
-        const tg = target.createRadialGradient(fx, fy + 16, 2, fx, fy + 26, 36 * flicker);
-        tg.addColorStop(0, 'rgba(224,242,254,0.95)');
-        tg.addColorStop(0.45, 'rgba(56,189,248,0.65)');
-        tg.addColorStop(1, 'rgba(56,189,248,0)');
-        target.fillStyle = tg;
-        target.beginPath();
-        target.ellipse(fx, fy + 26, 16, 38 * flicker, 0, 0, Math.PI * 2);
-        target.fill();
-      }
+    // Doctor Doom swirling emerald Latverian arcane hover ring under boots when airborne!
+    if (isDoom && isAirborne) {
+      const pulse = 0.65 + 0.35 * Math.sin(s.time * 9);
+      target.save();
+      target.translate(232, 466);
+      target.strokeStyle = `rgba(74,222,128,${(0.75 * pulse).toFixed(2)})`;
+      target.lineWidth = 6;
+      target.beginPath();
+      target.ellipse(0, 0, 152, 22, 0, 0, Math.PI * 2);
+      target.stroke();
+      target.strokeStyle = 'rgba(220,252,231,0.85)';
+      target.lineWidth = 2.5;
+      target.setLineDash([22, 16]);
+      target.lineDashOffset = -s.time * 60;
+      target.beginPath();
+      target.ellipse(0, 0, 128, 16, 0, 0, Math.PI * 2);
+      target.stroke();
+      target.setLineDash([]);
+      target.restore();
     }
 
     target.restore();

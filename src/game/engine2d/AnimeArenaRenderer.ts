@@ -70,9 +70,12 @@ export class AnimeArenaRenderer {
   private flashIntensity = 0;
   private flashColor = '#38bdf8';
 
-  // Offscreen static background cache for crisp 60 FPS rendering
+  // Offscreen static background & HD pre-scaled stage caches for crisp 60 FPS rendering
   private bgCache: HTMLCanvasElement | null = null;
   private bgCacheKey = '';
+  private hdStageCache: HTMLCanvasElement | null = null;
+  private hdStageKey = '';
+  private brazierGlowCanvas: HTMLCanvasElement | null = null;
 
   constructor() {
     for (let i = 0; i < 40; i++) {
@@ -204,20 +207,53 @@ export class AnimeArenaRenderer {
   ): void {
     const arenaId = arena.id;
 
-    // 1. Render breathtaking HD pixel-art stage backgrounds with live parallax & animated firelight!
+    // 1. Render breathtaking HD pixel-art stage backgrounds with cached pre-scaling & live parallax!
     if (arenaId === 'citadel' || arenaId === 'neo_sanctum') {
       const hdImg = getArenaImage(arenaId);
       if (hdImg) {
-        // Cover-fill cleanly across any desktop/phone aspect ratio while pinning the wet flagstone horizon line!
         const scale = Math.max((w * 1.06) / hdImg.width, h / hdImg.height);
-        const dw = hdImg.width * scale;
-        const dh = hdImg.height * scale;
+        const dw = Math.ceil(hdImg.width * scale);
+        const dh = Math.ceil(hdImg.height * scale);
+        const hdKey = `${arenaId}:${dw}x${dh}`;
+        if (!this.hdStageCache || this.hdStageKey !== hdKey) {
+          if (typeof document !== 'undefined') {
+            const off = document.createElement('canvas');
+            off.width = Math.max(1, dw);
+            off.height = Math.max(1, dh);
+            const octx = off.getContext('2d');
+            if (octx) {
+              octx.imageSmoothingEnabled = true;
+              octx.drawImage(hdImg, 0, 0, dw, dh);
+              this.hdStageCache = off;
+              this.hdStageKey = hdKey;
+            }
+          }
+        }
         const maxPan = Math.max(0, (dw - w) * 0.5);
-        const px = (w - dw) * 0.5 - Math.max(-maxPan, Math.min(maxPan, camX * 14));
-        const py = Math.min(0, h - dh);
-        ctx.drawImage(hdImg, px, py, dw, dh);
+        const px = Math.round((w - dw) * 0.5 - Math.max(-maxPan, Math.min(maxPan, camX * 14)));
+        const py = Math.round(Math.min(0, h - dh));
+        if (this.hdStageCache) {
+          ctx.drawImage(this.hdStageCache, px, py);
+        } else {
+          ctx.drawImage(hdImg, px, py, dw, dh);
+        }
 
-        // Live animated flickering fire brazier ambient blooms overlaid directly on the painted braziers!
+        if (!this.brazierGlowCanvas && typeof document !== 'undefined') {
+          const glowOff = document.createElement('canvas');
+          glowOff.width = 128;
+          glowOff.height = 128;
+          const gctx = glowOff.getContext('2d');
+          if (gctx) {
+            const g = gctx.createRadialGradient(64, 64, 2, 64, 64, 64);
+            g.addColorStop(0, 'rgba(255,237,160,0.34)');
+            g.addColorStop(0.45, 'rgba(249,115,22,0.16)');
+            g.addColorStop(1, 'rgba(249,115,22,0)');
+            gctx.fillStyle = g;
+            gctx.fillRect(0, 0, 128, 128);
+            this.brazierGlowCanvas = glowOff;
+          }
+        }
+
         const brazierPts =
           arenaId === 'citadel'
             ? [
@@ -233,23 +269,20 @@ export class AnimeArenaRenderer {
                 [0.71, 0.61],
                 [0.92, 0.59],
               ];
-        ctx.save();
-        for (let i = 0; i < brazierPts.length; i++) {
-          const [bxPct, byPct] = brazierPts[i];
-          const bx = px + dw * bxPct;
-          const by = py + dh * byPct;
-          const flick = 0.72 + 0.28 * Math.sin(time * 11 + i * 2.1);
-          const br = Math.min(w, h) * (0.095 + flick * 0.02);
-          const g = ctx.createRadialGradient(bx, by, 2, bx, by, br);
-          g.addColorStop(0, `rgba(255,237,160,${(0.24 * flick).toFixed(2)})`);
-          g.addColorStop(0.45, `rgba(249,115,22,${(0.11 * flick).toFixed(2)})`);
-          g.addColorStop(1, 'rgba(249,115,22,0)');
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(bx, by, br, 0, Math.PI * 2);
-          ctx.fill();
+        if (this.brazierGlowCanvas) {
+          ctx.save();
+          const baseBr = Math.min(w, h);
+          for (let i = 0; i < brazierPts.length; i++) {
+            const [bxPct, byPct] = brazierPts[i];
+            const bx = px + dw * bxPct;
+            const by = py + dh * byPct;
+            const flick = 0.72 + 0.28 * Math.sin(time * 11 + i * 2.1);
+            const br = baseBr * (0.095 + flick * 0.02);
+            ctx.globalAlpha = flick;
+            ctx.drawImage(this.brazierGlowCanvas, bx - br, by - br, br * 2, br * 2);
+          }
+          ctx.restore();
         }
-        ctx.restore();
       } else {
         const cache = this.ensureCache(arenaId, w, h, floorY, arena);
         if (cache) ctx.drawImage(cache, 0, 0, w, h);

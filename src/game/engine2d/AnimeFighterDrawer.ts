@@ -178,26 +178,38 @@ interface PoseAngles {
   castGlow: number;
 }
 
+function clampAngle(v: number, min: number, max: number): number {
+  return v < min ? min : v > max ? max : v;
+}
+
 function computePose(s: FighterDrawState): PoseAngles {
   const t = s.time;
   const p = s.attackProgress;
   const breathe = Math.sin(t * 3.1 + s.spec.id.length);
-  const isIron = s.spec.id === 'iron_vanguard';
-  const isDoom = s.spec.id === 'doctor_doomsday';
-  const isSpidey = s.spec.id === 'spider_man';
+  const id = s.spec.id;
+  const isIron = id === 'iron_vanguard';
+  const isDoom = id === 'doctor_doomsday';
+  const isSpidey = id === 'spider_man';
+  const isRangedHeavy =
+    id === 'star_lord' ||
+    id === 'scarlet_mystic' ||
+    id === 'doctor_strange' ||
+    id === 'magneto' ||
+    id === 'captain_marvel' ||
+    id === 'vision' ||
+    id === 'loki';
 
-  // Wide, low, planted heroic fighting stance matching Marvel vs. Capcom reference
   const base: PoseAngles = {
-    lean: isIron ? 0.17 : isSpidey ? 0.28 : isDoom ? 0.10 : 0.12,
+    lean: isIron ? 0.16 : isSpidey ? 0.24 : isDoom ? 0.08 : 0.11,
     bobY: breathe * 0.022,
     backArmA: isDoom ? 0.85 : isIron ? 0.58 : 0.52,
     backForeA: isDoom ? 1.25 : 1.05,
-    frontArmA: isDoom ? 0.32 : isIron ? 0.24 : 0.16,
+    frontArmA: isDoom ? 0.32 : isIron ? 0.24 : 0.18,
     frontForeA: isDoom ? 0.65 : isIron ? 1.15 : 1.18,
-    backLegA: isIron ? -0.58 : isDoom ? -0.46 : -0.48,
-    backKneeA: -0.22,
-    frontLegA: isIron ? 0.62 : isDoom ? 0.52 : 0.50,
-    frontKneeA: 0.62,
+    backLegA: isIron ? -0.46 : isDoom ? -0.36 : -0.38,
+    backKneeA: 0.18,
+    frontLegA: isIron ? 0.54 : isDoom ? 0.46 : 0.44,
+    frontKneeA: 0.52,
     headTilt: isIron ? -0.06 : isDoom ? 0.04 : -0.02,
     capeFlare: 0.22 + Math.sin(t * 3.4) * 0.14,
     smearAlpha: 0,
@@ -205,159 +217,209 @@ function computePose(s: FighterDrawState): PoseAngles {
     castGlow: 0,
   };
 
+  let out: PoseAngles = base;
+
   if (s.state === 'move') {
     const cycle = t * 9.5;
     const stride = Math.sin(cycle);
-    return {
+    out = {
       ...base,
-      lean: 0.22,
-      bobY: Math.abs(Math.cos(cycle)) * 0.04,
-      frontLegA: 0.22 + stride * 0.56,
-      frontKneeA: Math.max(0.18, 0.45 - stride * 0.35),
-      backLegA: -0.22 - stride * 0.56,
-      backKneeA: Math.max(-0.55, -0.22 + stride * 0.35),
-      frontArmA: 0.28 - stride * 0.42,
-      backArmA: 0.45 + stride * 0.42,
+      lean: 0.20,
+      bobY: Math.abs(Math.cos(cycle)) * 0.036,
+      frontLegA: 0.18 + stride * 0.48,
+      frontKneeA: Math.max(0.12, 0.44 - stride * 0.28),
+      backLegA: -0.18 - stride * 0.48,
+      backKneeA: Math.max(0.12, 0.44 + stride * 0.28),
+      frontArmA: 0.28 - stride * 0.38,
+      backArmA: 0.42 + stride * 0.38,
       capeFlare: 0.48 + Math.sin(t * 7) * 0.18,
     };
-  }
-
-  if (s.state === 'dodge') {
-    return {
+  } else if (s.state === 'dodge') {
+    out = {
       ...base,
-      lean: 0.46,
-      frontLegA: 0.78,
-      frontKneeA: 0.78,
-      backLegA: -0.78,
-      backKneeA: -0.22,
-      frontArmA: -0.35,
-      backArmA: -0.7,
-      capeFlare: 0.92,
+      lean: 0.38,
+      frontLegA: 0.66,
+      frontKneeA: 0.72,
+      backLegA: -0.58,
+      backKneeA: 0.24,
+      frontArmA: -0.22,
+      frontForeA: 0.65,
+      backArmA: -0.42,
+      backForeA: 0.55,
+      capeFlare: 0.88,
       smearAlpha: 0.55,
     };
-  }
-
-  if (s.state === 'jump' || s.isFlying) {
-    return {
+  } else if (s.state === 'jump' || s.isFlying) {
+    out = {
       ...base,
-      lean: 0.22,
-      bobY: Math.sin(t * 6) * 0.04,
-      frontLegA: 0.58,
-      frontKneeA: 0.95,
-      backLegA: -0.34,
-      backKneeA: 0.25,
-      frontArmA: 0.55,
-      backArmA: -0.3,
-      capeFlare: 0.72,
+      lean: isDoom ? 0.06 : 0.16,
+      bobY: Math.sin(t * 5.4) * 0.035,
+      frontLegA: 0.20,
+      frontKneeA: 0.36,
+      backLegA: -0.06,
+      backKneeA: 0.22,
+      frontArmA: 0.34,
+      frontForeA: 0.52,
+      backArmA: -0.16,
+      backForeA: 0.36,
+      capeFlare: 0.66 + Math.sin(t * 7) * 0.08,
+      castGlow: 0.35,
     };
-  }
-
-  if (s.state === 'block') {
-    return {
+  } else if (s.state === 'block') {
+    out = {
       ...base,
-      lean: -0.1,
-      frontArmA: 1.05,
-      frontForeA: 1.45,
-      backArmA: 0.92,
-      backForeA: 1.35,
-      frontLegA: 0.48,
-      backLegA: -0.56,
+      lean: -0.08,
+      frontArmA: 1.02,
+      frontForeA: 1.48,
+      backArmA: 0.88,
+      backForeA: 1.38,
+      frontLegA: 0.42,
+      frontKneeA: 0.46,
+      backLegA: -0.42,
+      backKneeA: 0.18,
       capeFlare: 0.12,
     };
-  }
-
-  if (s.state === 'hitstun' || s.state === 'stunned') {
-    return {
+  } else if (s.state === 'hitstun' || s.state === 'stunned') {
+    out = {
       ...base,
-      lean: -0.36,
-      headTilt: -0.3,
-      frontArmA: -0.45,
-      frontForeA: 0.4,
-      backArmA: -0.62,
-      frontLegA: 0.24,
-      backLegA: -0.42,
-      capeFlare: 0.65,
+      lean: -0.22,
+      headTilt: -0.18,
+      frontArmA: 0.58,
+      frontForeA: 1.25,
+      backArmA: 0.36,
+      backForeA: 1.15,
+      frontLegA: 0.26,
+      frontKneeA: 0.42,
+      backLegA: -0.28,
+      backKneeA: 0.26,
+      capeFlare: 0.52,
     };
-  }
-
-  if (s.state === 'knockdown' || s.state === 'ko') {
-    return {
+  } else if (s.state === 'knockdown' || s.state === 'ko') {
+    out = {
       ...base,
       bodyRot: -Math.PI * 0.46,
       lean: 0,
-      frontArmA: 0.5,
-      backArmA: -0.4,
-      frontLegA: 0.15,
-      backLegA: -0.15,
+      headTilt: -0.08,
+      frontArmA: 0.22,
+      frontForeA: 0.18,
+      backArmA: -0.16,
+      backForeA: 0.14,
+      frontLegA: 0.08,
+      frontKneeA: 0.06,
+      backLegA: -0.08,
+      backKneeA: 0.04,
       capeFlare: 0.1,
     };
-  }
-
-  if (s.state === 'victory') {
-    return {
+  } else if (s.state === 'victory') {
+    out = {
       ...base,
       lean: -0.05,
       frontArmA: 2.35,
       frontForeA: 0.12,
-      backArmA: -0.45,
-      frontLegA: 0.32,
-      backLegA: -0.42,
+      backArmA: -0.32,
+      backForeA: 0.25,
+      frontLegA: 0.28,
+      frontKneeA: 0.22,
+      backLegA: -0.34,
+      backKneeA: 0.14,
       capeFlare: 0.65,
       castGlow: 0.65,
     };
-  }
-
-  if (s.state === 'attack_startup' || s.state === 'attack_active' || s.state === 'attack_recovery') {
+  } else if (s.state === 'attack_startup' || s.state === 'attack_active' || s.state === 'attack_recovery') {
     const atk = s.activeAttack;
     const active = s.state === 'attack_active';
     const windup = s.state === 'attack_startup';
-    const power = active ? 1 : windup ? -0.55 * (1 - p) : 0.28;
+    const power = active ? 1 : windup ? -0.45 * (1 - p) : 0.28;
 
-    if (atk === 'air_kick' || atk === 'heavy') {
-      return {
+    if (atk === 'air_kick' || atk === 'light_3' || (atk === 'heavy' && !isRangedHeavy)) {
+      out = {
         ...base,
-        lean: active ? 0.34 : -0.18,
-        frontLegA: active ? 1.48 : windup ? 0.45 : 0.65,
-        frontKneeA: active ? 0.06 : 0.85,
-        backLegA: -0.34,
-        frontArmA: -0.35 + power * 0.2,
-        backArmA: 0.72,
-        capeFlare: 0.78,
+        lean: active ? -0.16 : -0.08,
+        frontLegA: active ? 1.38 : windup ? 0.52 : 0.64,
+        frontKneeA: active ? 0.08 : 0.78,
+        backLegA: -0.26,
+        backKneeA: 0.14,
+        frontArmA: -0.18 + power * 0.16,
+        frontForeA: 0.75,
+        backArmA: 0.68,
+        backForeA: 0.92,
+        capeFlare: 0.74,
         smearAlpha: active ? 0.95 : 0,
       };
-    }
-
-    if (atk === 'special' || atk === 'ultimate') {
-      return {
+    } else if (atk === 'heavy' && isRangedHeavy || atk === 'ultimate') {
+      out = {
         ...base,
-        lean: active ? 0.28 : -0.22,
-        frontArmA: active ? 1.54 : 0.12,
+        lean: active ? 0.22 : -0.16,
+        frontArmA: active ? 1.56 : 0.24,
         frontForeA: active ? 0.04 : 1.15,
-        backArmA: active ? 1.38 : -0.45,
-        backForeA: active ? 0.18 : 1.1,
-        frontLegA: 0.64,
-        backLegA: -0.58,
+        backArmA: active ? 1.48 : -0.18,
+        backForeA: active ? 0.06 : 1.05,
+        frontLegA: 0.52,
+        frontKneeA: 0.44,
+        backLegA: -0.46,
+        backKneeA: 0.18,
         capeFlare: 0.95,
-        smearAlpha: active ? 0.85 : 0,
+        smearAlpha: 0,
         castGlow: active ? 1.0 : 0.6,
       };
+    } else if (atk === 'special') {
+      out = {
+        ...base,
+        lean: active ? 0.18 : -0.14,
+        frontArmA: active ? 1.54 : 0.16,
+        frontForeA: active ? 0.04 : 1.12,
+        backArmA: active ? 0.18 : 0.58,
+        backForeA: active ? 0.92 : 1.05,
+        frontLegA: 0.48,
+        frontKneeA: 0.42,
+        backLegA: -0.44,
+        backKneeA: 0.18,
+        capeFlare: 0.78,
+        smearAlpha: 0,
+        castGlow: active ? 0.95 : 0.55,
+      };
+    } else if (atk === 'light_2') {
+      out = {
+        ...base,
+        lean: active ? 0.28 : -0.1,
+        backArmA: active ? 1.56 : 0.22,
+        backForeA: active ? 0.04 : 1.18,
+        frontArmA: active ? 0.08 : 0.45,
+        frontForeA: 0.95,
+        frontLegA: 0.48,
+        frontKneeA: 0.42,
+        backLegA: -0.42,
+        backKneeA: 0.18,
+        capeFlare: 0.56,
+        smearAlpha: active ? 0.88 : 0,
+      };
+    } else {
+      out = {
+        ...base,
+        lean: active ? 0.24 : -0.1,
+        frontArmA: active ? 1.56 : 0.12,
+        frontForeA: active ? 0.04 : 1.22,
+        backArmA: active ? -0.14 : 0.62,
+        backForeA: 0.95,
+        frontLegA: 0.48,
+        frontKneeA: 0.44,
+        backLegA: -0.42,
+        backKneeA: 0.18,
+        capeFlare: 0.56,
+        smearAlpha: active ? 0.88 : 0,
+      };
     }
-
-    // Crisp straight punch / combo jab
-    return {
-      ...base,
-      lean: active ? 0.32 : -0.1,
-      frontArmA: active ? 1.56 : 0.08,
-      frontForeA: active ? 0.04 : 1.25,
-      backArmA: active ? -0.24 : 0.68,
-      frontLegA: 0.62,
-      backLegA: -0.54,
-      capeFlare: 0.56,
-      smearAlpha: active ? 0.88 : 0,
-    };
   }
 
-  return base;
+  return {
+    ...out,
+    lean: clampAngle(out.lean, -0.35, 0.42),
+    headTilt: clampAngle(out.headTilt, -0.28, 0.28),
+    backKneeA: clampAngle(out.backKneeA, 0.0, 1.35),
+    frontKneeA: clampAngle(out.frontKneeA, 0.0, 1.35),
+    backForeA: clampAngle(out.backForeA, 0.0, 2.1),
+    frontForeA: clampAngle(out.frontForeA, 0.0, 2.1),
+  };
 }
 
 /**
@@ -396,19 +458,22 @@ function drawSculptedLimb(
   ctx.closePath();
 
   const fillBase = isBack ? shadeHex(color, -0.22) : color;
-  // Rounded cylindrical 3D cross-limb gradient mimicking moonlit arcade pixel art
-  const cyl = ctx.createLinearGradient(
-    mx - nx * wMid * 0.55,
-    my - ny * wMid * 0.55,
-    mx + nx * wMid * 0.55,
-    my + ny * wMid * 0.55,
-  );
-  cyl.addColorStop(0, shadeHex(fillBase, -0.44));
-  cyl.addColorStop(0.32, shadeHex(fillBase, -0.14));
-  cyl.addColorStop(0.68, fillBase);
-  cyl.addColorStop(0.92, shadeHex(fillBase, armored ? 0.34 : 0.2));
-  cyl.addColorStop(1, shadeHex(fillBase, armored ? 0.16 : 0.08));
-  ctx.fillStyle = cyl;
+  if (isBack) {
+    ctx.fillStyle = shadeHex(fillBase, -0.1);
+  } else {
+    const cyl = ctx.createLinearGradient(
+      mx - nx * wMid * 0.55,
+      my - ny * wMid * 0.55,
+      mx + nx * wMid * 0.55,
+      my + ny * wMid * 0.55,
+    );
+    cyl.addColorStop(0, shadeHex(fillBase, -0.44));
+    cyl.addColorStop(0.32, shadeHex(fillBase, -0.14));
+    cyl.addColorStop(0.68, fillBase);
+    cyl.addColorStop(0.92, shadeHex(fillBase, armored ? 0.34 : 0.2));
+    cyl.addColorStop(1, shadeHex(fillBase, armored ? 0.16 : 0.08));
+    ctx.fillStyle = cyl;
+  }
   ctx.fill();
 
   // Clipped interior cel-shading + sleek cuff bands
@@ -1741,6 +1806,76 @@ export function drawAnimeFighter(
   const fKneeY = hipY + Math.cos(pose.frontLegA) * thighLen;
   const fFootX = fKneeX + Math.sin(pose.frontLegA - pose.frontKneeA) * shinLen;
   const fFootY = fKneeY + Math.cos(pose.frontLegA - pose.frontKneeA) * shinLen;
+
+  // Character-specific flight thrusters & arcane hover rings locked right beneath moving boots!
+  if (s.isFlying || s.y > 0.12) {
+    const midFX = (bFootX + fFootX) * 0.5;
+    const maxFY = Math.max(bFootY, fFootY) + unit * 0.04;
+    const pulse = 0.72 + Math.sin(s.time * 16) * 0.28;
+    ctx.save();
+    if (id === 'captain_marvel') {
+      for (const [fx, fy] of [[bFootX, bFootY], [fFootX, fFootY]]) {
+        const jg = ctx.createRadialGradient(fx, fy + unit * 0.12, 2, fx, fy + unit * 0.22, unit * 0.36 * pulse);
+        jg.addColorStop(0, 'rgba(254,249,195,0.95)');
+        jg.addColorStop(0.45, 'rgba(250,204,21,0.72)');
+        jg.addColorStop(1, 'rgba(234,88,12,0)');
+        ctx.fillStyle = jg;
+        ctx.beginPath();
+        ctx.moveTo(fx - unit * 0.08, fy);
+        ctx.lineTo(fx, fy + unit * 0.48 * pulse);
+        ctx.lineTo(fx + unit * 0.08, fy);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (id === 'thunderclad') {
+      ctx.strokeStyle = `rgba(125,211,252,${(0.85 * pulse).toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(midFX, maxFY + unit * 0.05, unit * 0.48, unit * 0.10, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(midFX - unit * 0.38, maxFY + unit * 0.02);
+      ctx.lineTo(midFX - unit * 0.14, maxFY + unit * 0.13);
+      ctx.lineTo(midFX + unit * 0.08, maxFY);
+      ctx.lineTo(midFX + unit * 0.36, maxFY + unit * 0.11);
+      ctx.stroke();
+    } else if (id === 'doctor_strange' || id === 'scarlet_mystic' || id === 'loki' || id === 'magneto' || id === 'vision') {
+      const ringCol =
+        id === 'doctor_strange'
+          ? '#fb923c'
+          : id === 'scarlet_mystic'
+            ? '#ef4444'
+            : id === 'loki'
+              ? '#22c55e'
+              : id === 'magneto'
+                ? '#c084fc'
+                : '#facc15';
+      ctx.strokeStyle = ringCol;
+      ctx.globalAlpha = 0.8 * pulse;
+      ctx.lineWidth = 2.8;
+      ctx.setLineDash([10, 6]);
+      ctx.lineDashOffset = -s.time * 42;
+      ctx.beginPath();
+      ctx.ellipse(midFX, maxFY + unit * 0.05, unit * 0.46, unit * 0.10, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineWidth = 1.6;
+      ctx.globalAlpha = 0.55 * pulse;
+      ctx.beginPath();
+      ctx.ellipse(midFX, maxFY + unit * 0.05, unit * 0.30, unit * 0.065, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (s.spec.canFly) {
+      ctx.strokeStyle = p.emissive;
+      ctx.globalAlpha = 0.65 * pulse;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(midFX, maxFY + unit * 0.05, unit * 0.42, unit * 0.09, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   drawSculptedLimb(ctx, unit * 0.04, hipY, fKneeX, fKneeY, legW * 1.12, legW * 0.80, thighCol, armored, false, isIron ? p.secondary : undefined);
   drawSculptedLimb(ctx, fKneeX, fKneeY, fFootX, fFootY, legW * 0.84, legW * 0.62, shinCol, armored, false);

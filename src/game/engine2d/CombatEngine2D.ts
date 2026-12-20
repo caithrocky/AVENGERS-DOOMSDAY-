@@ -256,7 +256,7 @@ export class CombatEngine2D {
     const w = Math.max(1, this.container.clientWidth || window.innerWidth || 1280);
     const h = Math.max(1, this.container.clientHeight || window.innerHeight || 720);
     const rawDpr = window.devicePixelRatio || 1;
-    const maxDpr = this.graphics.preset === 'performance' ? 1.0 : this.graphics.preset === 'balanced' ? 1.5 : 2.0;
+    const maxDpr = this.graphics.preset === 'performance' ? 1.0 : this.graphics.preset === 'balanced' ? 1.25 : 1.5;
     this.dpr = Math.min(rawDpr, maxDpr);
     this.viewW = w;
     this.viewH = h;
@@ -1040,10 +1040,13 @@ export class CombatEngine2D {
       if (f.attackElapsed < move.startup) {
         f.state = 'attack_startup';
       } else if (f.attackElapsed < move.startup + move.active) {
+        const firesOnHeavy =
+          atkId === 'heavy' &&
+          (f.spec.id === 'iron_vanguard' || f.spec.id === 'doctor_doomsday' || f.spec.id === 'star_lord');
         if (f.state !== 'attack_active') {
           f.state = 'attack_active';
-          if (move.lungeSpeed) f.vx = f.facing * move.lungeSpeed * 0.72;
-          if (!move.isProjectile) {
+          if (move.lungeSpeed && !firesOnHeavy) f.vx = f.facing * move.lungeSpeed * 0.72;
+          if (!move.isProjectile && !firesOnHeavy) {
             this.vfx.spawnSlashArc(
               f.x + f.facing * 0.9,
               f.y + 1.15,
@@ -1055,10 +1058,10 @@ export class CombatEngine2D {
             this.sound.playSwing(atkId === 'heavy' || atkId === 'combo_finisher');
           }
         }
-        if (move.isProjectile && !f.projectileFired) {
+        if ((move.isProjectile || firesOnHeavy) && !f.projectileFired) {
           f.projectileFired = true;
           this.fireSpecialOrUltimate(f, opp, atkId);
-        } else if (!move.isProjectile && !f.attackHitConfirmed) {
+        } else if (!move.isProjectile && !firesOnHeavy && !f.attackHitConfirmed) {
           const hitRange = move.range * (f.heldPickup ? 1.2 : 1.0);
           const dx = Math.abs(opp.x - f.x);
           const dy = Math.abs(opp.y - f.y);
@@ -1199,8 +1202,12 @@ export class CombatEngine2D {
     if (atkId === 'ultimate') {
       this.triggerCutIn(f, f.spec.ultimateName, f.spec.palette.emissive);
       this.sound.playEnergyBlast(true, f.spec.weapon);
-    } else if (atkId === 'special') {
-      this.vfx.spawnShockwave(f.x, f.y + 1.0, f.spec.palette.emissive, 2.2, false);
+    } else if (
+      atkId === 'special' ||
+      (atkId === 'heavy' &&
+        (f.spec.id === 'iron_vanguard' || f.spec.id === 'doctor_doomsday' || f.spec.id === 'star_lord'))
+    ) {
+      this.vfx.spawnShockwave(f.x + f.facing * 0.7, f.y + 1.2, f.spec.palette.emissive, 1.8, false);
     }
   }
 
@@ -1230,32 +1237,79 @@ export class CombatEngine2D {
     }
 
     let projKind: Projectile2D['kind'] = isUlt ? 'beam' : 'energy';
-    if (f.spec.id === 'vibra_sentinel') projKind = 'shield';
+    if (f.spec.id === 'iron_vanguard') projKind = 'rocket';
+    else if (f.spec.id === 'doctor_doomsday') projKind = 'plasma';
+    else if (f.spec.id === 'vibra_sentinel') projKind = 'shield';
     else if (f.spec.id === 'thunderclad' && !isUlt) projKind = 'hammer';
     else if (f.spec.id === 'spider_man' && !isUlt) projKind = 'web';
 
-    this.vfx.spawnProjectile({
-      ownerSide: f.side,
-      style: f.spec.weapon,
-      x: f.x + f.facing * 1.05,
-      y: f.y + 1.12,
-      vx: f.facing * (move.projectileSpeed ?? 19),
-      vy: 0,
-      radius: isUlt ? 0.85 : 0.56,
-      color,
-      damage: move.damage,
-      chipDamage: move.chipDamage,
-      guardDamage: move.guardDamage,
-      hitstun: move.hitstun,
-      blockstun: move.blockstun,
-      knockbackX: move.knockbackX,
-      knockbackY: move.knockbackY,
-      knocksDown: Boolean(move.knocksDown),
-      isUltimate: isUlt,
-      maxLife: 1.4,
-      kind: projKind,
-    });
-    this.sound.playEnergyBlast(isUlt, f.spec.weapon);
+    const isTwinVolley =
+      (atkId === 'heavy' || isUlt) &&
+      (f.spec.id === 'iron_vanguard' || f.spec.id === 'doctor_doomsday' || f.spec.id === 'star_lord');
+
+    const projColor =
+      projKind === 'rocket'
+        ? '#f97316'
+        : projKind === 'plasma'
+          ? '#22c55e'
+          : color;
+
+    if (isTwinVolley) {
+      const offsets = [
+        { dy: 1.02, dx: 0.96, spdMul: 1.0 },
+        { dy: 1.40, dx: 1.18, spdMul: 1.07 },
+      ];
+      const eachDamage = Math.max(12, Math.round(move.damage * (isUlt ? 0.56 : 0.64)));
+      const eachChip = Math.max(2, Math.round(move.chipDamage * 0.62));
+      const eachGuard = Math.max(6, Math.round(move.guardDamage * 0.64));
+      for (const off of offsets) {
+        this.vfx.spawnProjectile({
+          ownerSide: f.side,
+          style: f.spec.weapon,
+          x: f.x + f.facing * off.dx,
+          y: f.y + off.dy,
+          vx: f.facing * (move.projectileSpeed ?? 19.5) * off.spdMul,
+          vy: 0,
+          radius: isUlt ? 0.72 : 0.62,
+          color: projColor,
+          damage: eachDamage,
+          chipDamage: eachChip,
+          guardDamage: eachGuard,
+          hitstun: move.hitstun,
+          blockstun: move.blockstun,
+          knockbackX: move.knockbackX * 0.85,
+          knockbackY: move.knockbackY,
+          knocksDown: Boolean(move.knocksDown) || atkId === 'heavy',
+          isUltimate: isUlt,
+          maxLife: 1.45,
+          kind: projKind,
+        });
+      }
+      this.vfx.spawnDustPuff(f.x + f.facing * 0.95, f.y + 1.22, '#fef08a', 5);
+    } else {
+      this.vfx.spawnProjectile({
+        ownerSide: f.side,
+        style: f.spec.weapon,
+        x: f.x + f.facing * 1.15,
+        y: f.y + (projKind === 'rocket' || projKind === 'plasma' ? 1.28 : 1.14),
+        vx: f.facing * (move.projectileSpeed ?? 19),
+        vy: 0,
+        radius: isUlt ? 0.85 : projKind === 'rocket' || projKind === 'plasma' ? 0.58 : 0.56,
+        color: projColor,
+        damage: move.damage,
+        chipDamage: move.chipDamage,
+        guardDamage: move.guardDamage,
+        hitstun: move.hitstun,
+        blockstun: move.blockstun,
+        knockbackX: move.knockbackX,
+        knockbackY: move.knockbackY,
+        knocksDown: Boolean(move.knocksDown),
+        isUltimate: isUlt,
+        maxLife: 1.4,
+        kind: projKind,
+      });
+    }
+    this.sound.playEnergyBlast(isUlt || isTwinVolley, f.spec.weapon);
   }
 
   private updateProjectiles(p1: Fighter2D, p2: Fighter2D, dt: number): void {
@@ -1277,6 +1331,10 @@ export class CombatEngine2D {
       const dy = Math.abs(p.y - (defender.y + 1.05));
       if (dx <= p.radius + 0.65 && dy <= p.radius + 1.15 && defender.invulnTimer <= 0) {
         p.active = false;
+        if (p.kind === 'rocket' || p.kind === 'plasma') {
+          this.vfx.spawnExplosion(p.x, p.y, p.color, p.isUltimate || p.radius > 0.60);
+          this.shakeIntensity = Math.max(this.shakeIntensity, p.isUltimate || p.radius > 0.60 ? 0.48 : 0.30);
+        }
         if (p.kind === 'web') defender.restraintKind = 'web';
         else if (attacker.spec.specialKind === 'symbiote_bind') defender.restraintKind = 'symbiote';
         else if (attacker.spec.specialKind === 'chaos_lift' || attacker.spec.specialKind === 'latverian_trap') {
