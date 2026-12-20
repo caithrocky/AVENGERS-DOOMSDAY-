@@ -1104,7 +1104,7 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
     scale: 1.24,
     canFly: false,
     flightStyle: 'none',
-    weapon: 'hammer',
+    weapon: 'heavy_fist',
     entranceStyle: 'portal_step',
     entranceLine: 'I AM INEVITABLE.',
     palette: {

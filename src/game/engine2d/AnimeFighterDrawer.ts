@@ -396,59 +396,83 @@ function drawSculptedLimb(
   ctx.closePath();
 
   const fillBase = isBack ? shadeHex(color, -0.22) : color;
-  ctx.fillStyle = fillBase;
+  // Rounded cylindrical 3D cross-limb gradient mimicking moonlit arcade pixel art
+  const cyl = ctx.createLinearGradient(
+    mx - nx * wMid * 0.55,
+    my - ny * wMid * 0.55,
+    mx + nx * wMid * 0.55,
+    my + ny * wMid * 0.55,
+  );
+  cyl.addColorStop(0, shadeHex(fillBase, -0.44));
+  cyl.addColorStop(0.32, shadeHex(fillBase, -0.14));
+  cyl.addColorStop(0.68, fillBase);
+  cyl.addColorStop(0.92, shadeHex(fillBase, armored ? 0.34 : 0.2));
+  cyl.addColorStop(1, shadeHex(fillBase, armored ? 0.16 : 0.08));
+  ctx.fillStyle = cyl;
   ctx.fill();
 
-  // Clipped interior cel-shading + armor bands
+  // Clipped interior cel-shading + sleek cuff bands
   ctx.save();
   ctx.clip();
 
-  // Hard comic shadow side (underside / back edge)
-  ctx.fillStyle = shadeHex(fillBase, -0.28);
-  ctx.beginPath();
-  ctx.moveTo(x1 - nx * wStart * 0.05, y1 - ny * wStart * 0.05);
-  ctx.lineTo(x2 - nx * wEnd * 0.05, y2 - ny * wEnd * 0.05);
-  ctx.lineTo(x2 - nx * wEnd * 0.65, y2 - ny * wEnd * 0.65);
-  ctx.lineTo(x1 - nx * wStart * 0.65, y1 - ny * wStart * 0.65);
-  ctx.closePath();
-  ctx.fill();
-
-  // Secondary panel band for sleek armored look
+  // Sleek tapered gauntlet/boot cuff accent (distal 30% band, never covering half the limb!)
   if (secondaryColor) {
-    ctx.fillStyle = isBack ? shadeHex(secondaryColor, -0.18) : secondaryColor;
+    const cx0 = x1 + dx * 0.68;
+    const cy0 = y1 + dy * 0.68;
+    ctx.fillStyle = isBack ? shadeHex(secondaryColor, -0.26) : secondaryColor;
     ctx.beginPath();
-    ctx.moveTo(x1 + nx * wStart * 0.55, y1 + ny * wStart * 0.55);
-    ctx.lineTo(x1 - nx * wStart * 0.55, y1 - ny * wStart * 0.55);
-    ctx.lineTo(mx - nx * wMid * 0.52, my - ny * wMid * 0.52);
-    ctx.lineTo(mx + nx * wMid * 0.52, my + ny * wMid * 0.52);
+    ctx.moveTo(cx0 + nx * wMid * 0.58, cy0 + ny * wMid * 0.58);
+    ctx.lineTo(x2 + nx * wEnd * 0.65, y2 + ny * wEnd * 0.65);
+    ctx.lineTo(x2 - nx * wEnd * 0.65, y2 - ny * wEnd * 0.65);
+    ctx.lineTo(cx0 - nx * wMid * 0.58, cy0 - ny * wMid * 0.58);
     ctx.closePath();
     ctx.fill();
+    ctx.strokeStyle = 'rgba(5,7,14,0.68)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(cx0 - nx * wMid * 0.56, cy0 - ny * wMid * 0.56);
+    ctx.lineTo(cx0 + nx * wMid * 0.56, cy0 + ny * wMid * 0.56);
+    ctx.stroke();
   }
 
-  // Crisp bright highlight streak along top/front muscle ridge
-  ctx.strokeStyle = armored ? 'rgba(255,255,255,0.56)' : 'rgba(255,255,255,0.24)';
-  ctx.lineWidth = Math.max(1.8, wStart * 0.19);
+  // Sharp specular armor/muscle glint streak along front ridge
+  ctx.strokeStyle = armored ? 'rgba(255,255,255,0.68)' : 'rgba(255,255,255,0.28)';
+  ctx.lineWidth = Math.max(1.6, wStart * 0.14);
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(x1 + nx * wStart * 0.24, y1 + ny * wStart * 0.24);
-  ctx.quadraticCurveTo(mx + nx * wMid * 0.26, my + ny * wMid * 0.26, x2 + nx * wEnd * 0.22, y2 + ny * wEnd * 0.22);
+  ctx.quadraticCurveTo(mx + nx * wMid * 0.26, my + ny * wMid * 0.26, x2 + nx * wEnd * 0.2, y2 + ny * wEnd * 0.2);
   ctx.stroke();
 
-  // Subtle joint rivet seam for armored heroes
-  if (armored && !isBack) {
-    ctx.strokeStyle = 'rgba(5,7,14,0.42)';
-    ctx.lineWidth = 1.2;
+  // Subtle cool moonlit rim edge on back side matching HD Citadel lighting
+  ctx.strokeStyle = 'rgba(147,197,253,0.35)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(x1 - nx * wStart * 0.44, y1 - ny * wStart * 0.44);
+  ctx.lineTo(x2 - nx * wEnd * 0.44, y2 - ny * wEnd * 0.44);
+  ctx.stroke();
+
+  // Crisp armored plate seam & rivet / muscular contour line
+  if (!isBack) {
+    ctx.strokeStyle = armored ? 'rgba(5,7,14,0.58)' : 'rgba(5,7,14,0.28)';
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.moveTo(mx - nx * wMid * 0.45, my - ny * wMid * 0.45);
-    ctx.lineTo(mx + nx * wMid * 0.45, my + ny * wMid * 0.45);
+    ctx.moveTo(mx - nx * wMid * 0.42, my - ny * wMid * 0.42);
+    ctx.lineTo(mx + nx * wMid * 0.46, my + ny * wMid * 0.46);
     ctx.stroke();
+    if (armored) {
+      ctx.fillStyle = 'rgba(255,255,255,0.48)';
+      ctx.beginPath();
+      ctx.arc(mx + nx * wMid * 0.22, my + ny * wMid * 0.22, Math.max(1.2, wStart * 0.06), 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   ctx.restore();
 
   // Crisp comic ink outline
   ctx.strokeStyle = INK;
-  ctx.lineWidth = Math.max(2.1, Math.min(3.1, wStart * 0.13));
+  ctx.lineWidth = Math.max(2.3, Math.min(3.4, wStart * 0.14));
   ctx.lineJoin = 'round';
   ctx.stroke();
   ctx.restore();
@@ -1092,32 +1116,70 @@ function drawHeldWeaponOrProp(
 
   switch (spec.weapon) {
     case 'shield': {
-      ctx.fillStyle = p.primary;
+      // Iconic glossy vibranium red/white/blue concentric star shield
+      const sx = unit * 0.08;
+      const r0 = unit * 0.37;
+      ctx.fillStyle = '#dc2626';
       ctx.beginPath();
-      ctx.arc(unit * 0.08, 0, unit * 0.36, 0, Math.PI * 2);
+      ctx.arc(sx, 0, r0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#f8fafc';
       ctx.beginPath();
-      ctx.arc(unit * 0.08, 0, unit * 0.24, 0, Math.PI * 2);
+      ctx.arc(sx, 0, r0 * 0.76, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = p.primary;
+      ctx.fillStyle = '#dc2626';
       ctx.beginPath();
-      ctx.arc(unit * 0.08, 0, unit * 0.14, 0, Math.PI * 2);
+      ctx.arc(sx, 0, r0 * 0.54, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = p.secondary;
+      ctx.fillStyle = '#1d4ed8';
       ctx.beginPath();
-      ctx.arc(unit * 0.08, 0, unit * 0.09, 0, Math.PI * 2);
+      ctx.arc(sx, 0, r0 * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+      // White center star
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+        const ia = a + Math.PI / 5;
+        const px0 = sx + Math.cos(a) * r0 * 0.28;
+        const py0 = Math.sin(a) * r0 * 0.28;
+        const px1 = sx + Math.cos(ia) * r0 * 0.12;
+        const py1 = Math.sin(ia) * r0 * 0.12;
+        if (i === 0) ctx.moveTo(px0, py0);
+        else ctx.lineTo(px0, py0);
+        ctx.lineTo(px1, py1);
+      }
+      ctx.closePath();
+      ctx.fill();
+      // Specular metallic sheen sweep
+      const shg = ctx.createLinearGradient(sx - r0, -r0, sx + r0, r0);
+      shg.addColorStop(0, 'rgba(255,255,255,0.42)');
+      shg.addColorStop(0.45, 'rgba(255,255,255,0)');
+      shg.addColorStop(1, 'rgba(15,23,42,0.28)');
+      ctx.fillStyle = shg;
+      ctx.beginPath();
+      ctx.arc(sx, 0, r0, 0, Math.PI * 2);
       ctx.fill();
       break;
     }
     case 'hammer': {
-      ctx.fillStyle = '#78350f';
-      ctx.fillRect(0, -unit * 0.04, unit * 0.38, unit * 0.08);
-      ctx.strokeRect(0, -unit * 0.04, unit * 0.38, unit * 0.08);
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(unit * 0.28, -unit * 0.19, unit * 0.28, unit * 0.38);
-      ctx.strokeRect(unit * 0.28, -unit * 0.19, unit * 0.28, unit * 0.38);
+      // Sculpted Asgardian Mjolnir with leather grip wraps, beveled uru metal head & rune glow
+      ctx.fillStyle = '#451a03';
+      ctx.fillRect(0, -unit * 0.036, unit * 0.36, unit * 0.072);
+      ctx.strokeRect(0, -unit * 0.036, unit * 0.36, unit * 0.072);
+      const hg = ctx.createLinearGradient(unit * 0.26, -unit * 0.19, unit * 0.54, unit * 0.19);
+      hg.addColorStop(0, '#f1f5f9');
+      hg.addColorStop(0.45, '#94a3b8');
+      hg.addColorStop(1, '#334155');
+      ctx.fillStyle = hg;
+      ctx.beginPath();
+      ctx.roundRect(unit * 0.27, -unit * 0.18, unit * 0.26, unit * 0.36, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(125,211,252,0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(unit * 0.31, -unit * 0.13, unit * 0.18, unit * 0.26);
       break;
     }
     case 'claws': {
@@ -1357,21 +1419,30 @@ export function drawAnimeFighter(
   ctx.stroke();
 
   // Integrated Tight Contoured Shoulder Caps (NO floating balloons!)
-  const capCol = isDoom ? torsoMain : isIron ? p.primary : p.secondary;
+  // Tailored shoulders: heavy beveled pauldrons ONLY for armored titans; sleek rounded deltoids for agile heroes!
+  const hasPauldrons = id === 'thanos' || id === 'magneto' || id === 'thunderclad';
+  const capCol = isDoom ? torsoMain : isIron ? p.primary : hasPauldrons ? p.secondary : p.primary;
   for (const side of [-1, 1]) {
-    const cx = side * sW * 0.72;
-    ctx.fillStyle = side < 0 ? shadeHex(capCol, -0.22) : capCol;
-    ctx.beginPath();
-    ctx.moveTo(cx - side * unit * 0.14, shY + unit * 0.02);
-    ctx.quadraticCurveTo(cx + side * unit * 0.18, shY + unit * 0.02, cx + side * unit * 0.16, shY + unit * 0.24);
-    ctx.lineTo(cx - side * unit * 0.10, shY + unit * 0.28);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    if (armored && side > 0) {
-      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    const cx = side * sW * (hasPauldrons ? 0.68 : 0.60);
+    ctx.fillStyle = side < 0 ? shadeHex(capCol, -0.24) : capCol;
+    if (hasPauldrons) {
       ctx.beginPath();
-      ctx.ellipse(cx + unit * 0.02, shY + unit * 0.09, unit * 0.08, unit * 0.03, 0.35, 0, Math.PI * 2);
+      ctx.moveTo(cx - side * unit * 0.12, shY + unit * 0.02);
+      ctx.quadraticCurveTo(cx + side * unit * 0.14, shY + unit * 0.01, cx + side * unit * 0.12, shY + unit * 0.20);
+      ctx.lineTo(cx - side * unit * 0.08, shY + unit * 0.22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(cx, shY + unit * 0.10, unit * 0.12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    if (side > 0) {
+      ctx.fillStyle = armored ? 'rgba(255,255,255,0.48)' : 'rgba(255,255,255,0.22)';
+      ctx.beginPath();
+      ctx.ellipse(cx + unit * 0.01, shY + unit * 0.07, unit * 0.06, unit * 0.025, 0.35, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -1473,36 +1544,172 @@ export function drawAnimeFighter(
     ctx.strokeRect(-wW * 0.96, -unit * 0.08, wW * 1.92, unit * 0.10);
 
     if (id === 'spider_man' || id === 'venom') {
-      // Iconic chest spider crest
+      // Iconic chest spider crest with sharp angled legs
       ctx.fillStyle = id === 'venom' ? '#f8fafc' : '#090d16';
       ctx.beginPath();
-      ctx.ellipse(unit * 0.08, shY + torsoH * 0.34, unit * 0.06, unit * 0.12, 0, 0, Math.PI * 2);
+      ctx.ellipse(unit * 0.08, shY + torsoH * 0.34, unit * 0.065, unit * 0.13, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = ctx.fillStyle;
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = id === 'venom' ? 2.4 : 1.9;
       for (let k = -1; k <= 1; k++) {
         ctx.beginPath();
         ctx.moveTo(unit * 0.08, shY + torsoH * 0.34 + k * 5);
-        ctx.lineTo(unit * 0.08 + unit * 0.16, shY + torsoH * 0.34 + k * 10);
+        ctx.lineTo(unit * 0.08 + unit * 0.18, shY + torsoH * 0.34 + k * 12);
         ctx.moveTo(unit * 0.08, shY + torsoH * 0.34 + k * 5);
-        ctx.lineTo(unit * 0.08 - unit * 0.16, shY + torsoH * 0.34 + k * 10);
+        ctx.lineTo(unit * 0.08 - unit * 0.18, shY + torsoH * 0.34 + k * 12);
         ctx.stroke();
       }
-    } else if (id === 'vibra_sentinel' || id === 'captain_marvel') {
+      if (id === 'spider_man') {
+        // Subtle blue torso flank panels & webbing lines
+        ctx.strokeStyle = 'rgba(5,7,14,0.34)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(unit * 0.08, shY + unit * 0.04);
+        ctx.lineTo(unit * 0.08, -unit * 0.06);
+        ctx.moveTo(-sW * 0.55, shY + torsoH * 0.25);
+        ctx.lineTo(sW * 0.55, shY + torsoH * 0.25);
+        ctx.moveTo(-wW * 0.72, shY + torsoH * 0.55);
+        ctx.lineTo(wW * 0.72, shY + torsoH * 0.55);
+        ctx.stroke();
+      }
+    } else if (id === 'vibra_sentinel') {
+      // Crisp Captain America star emblem + red/white torso stripes!
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-wW * 0.85, shY + torsoH * 0.56, wW * 1.7, unit * 0.08);
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(-wW * 0.85, shY + torsoH * 0.64, wW * 1.7, unit * 0.08);
       ctx.fillStyle = '#f8fafc';
       ctx.beginPath();
-      ctx.arc(unit * 0.08, shY + torsoH * 0.32, unit * 0.095, 0, Math.PI * 2);
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+        const ia = a + Math.PI / 5;
+        const rO = unit * 0.11;
+        const rI = unit * 0.045;
+        if (i === 0) ctx.moveTo(unit * 0.08 + Math.cos(a) * rO, shY + torsoH * 0.30 + Math.sin(a) * rO);
+        else ctx.lineTo(unit * 0.08 + Math.cos(a) * rO, shY + torsoH * 0.30 + Math.sin(a) * rO);
+        ctx.lineTo(unit * 0.08 + Math.cos(ia) * rI, shY + torsoH * 0.30 + Math.sin(ia) * rI);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (id === 'captain_marvel') {
+      // Glowing Hala 8-point gold star crest & crimson waist sash
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(-wW * 1.0, -unit * 0.09, wW * 2.0, unit * 0.12);
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        const rad = i % 2 === 0 ? unit * 0.125 : unit * 0.05;
+        if (i === 0) ctx.moveTo(unit * 0.08 + Math.cos(a) * rad, shY + torsoH * 0.30 + Math.sin(a) * rad);
+        else ctx.lineTo(unit * 0.08 + Math.cos(a) * rad, shY + torsoH * 0.30 + Math.sin(a) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (id === 'thunderclad') {
+      // Iconic 6 sleek gleaming silver Asgardian armor chest discs
+      for (const [dx, dy] of [[-0.17, 0.24], [0.22, 0.24], [-0.15, 0.44], [0.20, 0.44], [-0.12, 0.64], [0.16, 0.64]]) {
+        const rx = unit * dx;
+        const ry = shY + torsoH * dy;
+        const dg = ctx.createRadialGradient(rx - 2, ry - 2, 1, rx, ry, unit * 0.048);
+        dg.addColorStop(0, '#f8fafc');
+        dg.addColorStop(0.6, '#94a3b8');
+        dg.addColorStop(1, '#334155');
+        ctx.fillStyle = dg;
+        ctx.beginPath();
+        ctx.arc(rx, ry, unit * 0.045, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else if (id === 'black_panther') {
+      // Wakandan vibranium necklace claws + glowing violet kinetic energy veins
+      ctx.strokeStyle = '#c4b5fd';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(unit * 0.05, shY + unit * 0.12, unit * 0.19, 0.25, Math.PI - 0.25);
+      ctx.stroke();
+      ctx.strokeStyle = p.emissive;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-sW * 0.38, shY + torsoH * 0.26);
+      ctx.lineTo(unit * 0.06, shY + torsoH * 0.44);
+      ctx.lineTo(sW * 0.42, shY + torsoH * 0.24);
+      ctx.stroke();
+    } else if (id === 'thanos') {
+      // Ornate gold Titan breastplate & abdominal bevel segments
+      ctx.fillStyle = p.secondary;
+      ctx.beginPath();
+      ctx.moveTo(-sW * 0.64, shY + unit * 0.06);
+      ctx.lineTo(sW * 0.68, shY + unit * 0.06);
+      ctx.lineTo(sW * 0.44, shY + torsoH * 0.50);
+      ctx.lineTo(-sW * 0.42, shY + torsoH * 0.50);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(-unit * 0.08, shY + torsoH * 0.16, unit * 0.18, unit * 0.14);
+      ctx.strokeRect(-unit * 0.08, shY + torsoH * 0.16, unit * 0.18, unit * 0.14);
+    } else if (id === 'doctor_strange') {
+      // Eye of Agamotto golden chest medallion
+      ctx.fillStyle = '#eab308';
+      ctx.beginPath();
+      ctx.arc(unit * 0.06, shY + torsoH * 0.28, unit * 0.085, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath();
+      ctx.ellipse(unit * 0.06, shY + torsoH * 0.28, unit * 0.05, unit * 0.028, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (id === 'wolverine') {
+      // Classic bold black tiger flank stripes
+      ctx.fillStyle = '#090d16';
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(side * sW * 0.58, shY + torsoH * 0.26);
+        ctx.lineTo(side * sW * 0.18, shY + torsoH * 0.34);
+        ctx.lineTo(side * sW * 0.54, shY + torsoH * 0.42);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(-unit * 0.1, -unit * 0.1, unit * 0.22, unit * 0.12);
+      ctx.strokeRect(-unit * 0.1, -unit * 0.1, unit * 0.22, unit * 0.12);
+    } else if (id === 'deadpool') {
+      // Tactical cross-harness straps & metallic pouches
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.moveTo(-sW * 0.52, shY + unit * 0.04);
+      ctx.lineTo(wW * 0.62, -unit * 0.06);
+      ctx.moveTo(sW * 0.54, shY + unit * 0.04);
+      ctx.lineTo(-wW * 0.62, -unit * 0.06);
+      ctx.stroke();
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.arc(unit * 0.04, -unit * 0.04, unit * 0.075, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     } else {
-      // Crisp armored chest seam chevron
-      ctx.strokeStyle = 'rgba(5,7,14,0.45)';
-      ctx.lineWidth = 1.8;
+      // Sculpted heroic armor pectoral bevels & abs segmentation
+      ctx.strokeStyle = 'rgba(5,7,14,0.58)';
+      ctx.lineWidth = 2.0;
       ctx.beginPath();
-      ctx.moveTo(-sW * 0.45, shY + torsoH * 0.34);
-      ctx.lineTo(unit * 0.06, shY + torsoH * 0.44);
-      ctx.lineTo(sW * 0.50, shY + torsoH * 0.32);
+      ctx.moveTo(-sW * 0.52, shY + torsoH * 0.34);
+      ctx.lineTo(unit * 0.06, shY + torsoH * 0.45);
+      ctx.lineTo(sW * 0.54, shY + torsoH * 0.32);
+      ctx.moveTo(unit * 0.06, shY + torsoH * 0.45);
+      ctx.lineTo(unit * 0.06, -unit * 0.08);
+      ctx.moveTo(-wW * 0.42, shY + torsoH * 0.62);
+      ctx.lineTo(wW * 0.48, shY + torsoH * 0.62);
+      ctx.moveTo(-wW * 0.38, shY + torsoH * 0.78);
+      ctx.lineTo(wW * 0.42, shY + torsoH * 0.78);
       ctx.stroke();
+      // Subtle specular pec sheen
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.beginPath();
+      ctx.ellipse(unit * 0.24, shY + torsoH * 0.24, sW * 0.26, torsoH * 0.08, 0.22, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
@@ -1640,41 +1847,95 @@ export function generateAnime2DPortrait(
   const isDoom = spec.id === 'doctor_doomsday';
   const isIron = spec.id === 'iron_vanguard';
 
-  // High-contrast dramatic background matching faction/palette
+  // High-contrast dramatic Capcom/MvC2 arcade bust background
   const bg = ctx.createLinearGradient(0, 0, size, size);
-  bg.addColorStop(0, '#070a14');
-  bg.addColorStop(0.55, isDoom ? '#14532d' : isIron ? '#450a0a' : shadeHex(p.secondary, -0.22));
+  bg.addColorStop(0, '#070b18');
+  bg.addColorStop(0.45, isDoom ? '#14532d' : isIron ? '#7f1d1d' : shadeHex(p.primary, -0.18));
+  bg.addColorStop(0.85, shadeHex(p.secondary, -0.35));
   bg.addColorStop(1, '#02040a');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, size, size);
 
-  // Diagonal comic speedline glow beam behind head
+  // Subtle retro comic halftone dots shading inside portrait background
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  for (let gy = 10; gy < size; gy += 14) {
+    for (let gx = (gy % 28 === 0 ? 7 : 0); gx < size; gx += 14) {
+      ctx.beginPath();
+      ctx.arc(gx, gy, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Diagonal fierce energy glow beam behind head
   ctx.save();
-  ctx.globalAlpha = 0.42;
+  ctx.globalAlpha = 0.52;
   ctx.fillStyle = p.emissive;
   ctx.beginPath();
-  ctx.moveTo(-20, size * 0.9);
-  ctx.lineTo(size + 20, size * 0.08);
-  ctx.lineTo(size + 20, size * 0.34);
-  ctx.lineTo(-20, size * 1.12);
+  ctx.moveTo(-20, size * 0.96);
+  ctx.lineTo(size + 20, size * 0.02);
+  ctx.lineTo(size + 20, size * 0.32);
+  ctx.lineTo(-20, size * 1.18);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
 
-  // Sculpted armored shoulders & collar
-  ctx.fillStyle = isDoom ? (p.capeColor ?? '#15803d') : p.primary;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 4;
+  // Sharp white comic speedline accents
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(-6, size + 10);
-  ctx.quadraticCurveTo(22, 102, 80, 96);
-  ctx.quadraticCurveTo(138, 102, size + 6, size + 10);
+  ctx.moveTo(8, size * 0.72);
+  ctx.lineTo(size * 0.78, 8);
+  ctx.moveTo(size * 0.25, size - 4);
+  ctx.lineTo(size - 4, size * 0.24);
+  ctx.stroke();
+
+  // Sculpted armored shoulders, cape collar & chest bevels
+  const shGrad = ctx.createLinearGradient(0, 96, size, size);
+  shGrad.addColorStop(0, shadeHex(isDoom ? (p.capeColor ?? '#15803d') : p.primary, -0.25));
+  shGrad.addColorStop(0.5, isDoom ? (p.capeColor ?? '#15803d') : p.primary);
+  shGrad.addColorStop(1, shadeHex(p.secondary, -0.2));
+  ctx.fillStyle = shGrad;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 4.5;
+  ctx.beginPath();
+  ctx.moveTo(-8, size + 10);
+  ctx.quadraticCurveTo(18, 98, 80, 94);
+  ctx.quadraticCurveTo(142, 98, size + 8, size + 10);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
+  // Cool moonlight rim highlight on upper shoulder crest
+  ctx.strokeStyle = 'rgba(186,230,253,0.45)';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(18, 118);
+  ctx.quadraticCurveTo(80, 96, 142, 118);
+  ctx.stroke();
+
+  // Iconic shoulder strap / collar / crest peek per hero
+  if (p.capeColor) {
+    ctx.fillStyle = p.capeColor;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(8, size + 4);
+    ctx.lineTo(36, 98);
+    ctx.lineTo(54, 128);
+    ctx.lineTo(38, size + 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(size - 8, size + 4);
+    ctx.lineTo(size - 36, 98);
+    ctx.lineTo(size - 54, 128);
+    ctx.lineTo(size - 38, size + 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
   if (isIron) {
-    // Gold shoulder highlights + tiny arc reactor glow peek
     ctx.fillStyle = p.secondary;
     ctx.beginPath();
     ctx.moveTo(22, size + 6);
@@ -1697,20 +1958,39 @@ export function generateAnime2DPortrait(
     ctx.arc(116, 132, 10, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+  } else {
+    // Bold metallic chest seam chevron + glowing emblem core
+    ctx.fillStyle = p.secondary;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(54, 136);
+    ctx.lineTo(80, 154);
+    ctx.lineTo(106, 136);
+    ctx.lineTo(94, 128);
+    ctx.lineTo(80, 138);
+    ctx.lineTo(66, 128);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
   }
 
-  // Heroic close-up bust head
+  // Heroic close-up bust head (slightly larger & lower for dramatic arcade framing!)
   ctx.save();
-  ctx.translate(78, 72);
-  drawAnimeHead(ctx, spec, skin, p, 44, false, 0);
+  ctx.translate(78, 74);
+  drawAnimeHead(ctx, spec, skin, p, 48, false, 0);
   ctx.restore();
 
-  // Crisp inner comic frame rim vignette
-  const v = ctx.createRadialGradient(80, 62, 28, 80, 80, 96);
+  // Crisp inner comic frame rim vignette + subtle bevel border
+  const v = ctx.createRadialGradient(80, 62, 32, 80, 80, 96);
   v.addColorStop(0, 'rgba(0,0,0,0)');
   v.addColorStop(1, 'rgba(2,4,10,0.68)');
   ctx.fillStyle = v;
   ctx.fillRect(0, 0, size, size);
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(2, 2, size - 4, size - 4);
 
   const url = canvas.toDataURL('image/png');
   portraitCache.set(key, url);
